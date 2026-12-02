@@ -29,6 +29,16 @@ mbx takes the Cargo subcommand directly: `mbx test`, not `mbx cargo test` (that 
 `no such command: cargo`). On the owner's machine `mbx setup` shims plain `cargo` through mbx, so
 `cargo test` there is equivalent.
 
+## Python bindings (`crates/docler-py`)
+
+PyO3 + maturin, PyPI `docler-rs`, import `docler_rs`, async only (`pyo3-async-runtimes`, tokio),
+abi3 wheels for Python >= 3.14. Building the workspace needs a Python >= 3.14 interpreter on PATH.
+
+```bash
+cd crates/docler-py && uv sync && uv run pytest -q
+uv sync --reinstall-package docler-rs   # after Rust changes: `uv sync` alone keeps the stale build
+```
+
 ## Conventions
 
 - Rust edition 2024, MSRV 1.95.

@@ -1,0 +1,323 @@
+mod error;
+mod json_conv;
+mod model;
+
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use bytes::Bytes;
+use docler::{
+    AzureDocIntelligence, Converter as DoclerConverter, ConverterConfig, DataLab, DoclingServe,
+    LlamaParse, Mistral, PdfOxide, Request, Source, Undoc, Unpdf, Upstage,
+    convert as docler_convert, detect_mime_type, pdf,
+};
+use pyo3::exceptions::{PyTypeError, PyValueError};
+use pyo3::prelude::*;
+use pyo3::types::{PyBytes, PyDict, PyList};
+use secrecy::{ExposeSecret as _, SecretString};
+
+use crate::error::{ConfigError, DoclerError, docler_err_to_py, docler_err_to_py_detached};
+use crate::json_conv::{json_to_py, py_to_json};
+use crate::model::{PyDocument, PyImage, PyPage};
+
+enum InputSource {
+    Path(PathBuf),
+    Bytes(Bytes),
+}
+
+fn extract_source(source: &Bound<'_, PyAny>) -> PyResult<InputSource> {
+    // Check `bytes` first so raw file bytes are never misinterpreted as a filesystem path.
+    if let Ok(b) = source.cast::<PyBytes>() {
+        return Ok(InputSource::Bytes(Bytes::copy_from_slice(b.as_bytes())));
+    }
+    if let Ok(path) = source.extract::<PathBuf>() {
+        return Ok(InputSource::Path(path));
+    }
+    Err(PyTypeError::new_err(
+        "source must be a path (str or os.PathLike) or bytes",
+    ))
+}
+
+async fn load_source(
+    input: InputSource,
+    mime_type: Option<String>,
+    filename: Option<String>,
+) -> docler::Result<Source> {
+    match input {
+        InputSource::Path(path) => {
+            let data = Bytes::from(tokio::fs::read(&path).await?);
+            let mime = mime_type.unwrap_or_else(|| detect_mime_type(&data, Some(&path)));
+            let name = filename.unwrap_or_else(|| path.display().to_string());
+            Ok(Source {
+                data,
+                mime_type: mime,
+                name: Some(name),
+            })
+        }
+        InputSource::Bytes(data) => {
+            let mime = mime_type
+                .unwrap_or_else(|| detect_mime_type(&data, filename.as_deref().map(Path::new)));
+            let mut src = Source::from_bytes(data, mime);
+            if let Some(name) = filename {
+                src = src.with_name(name);
+            }
+            Ok(src)
+        }
+    }
+}
+
+enum RawConverterConfig {
+    DefaultUnpdf,
+    JsonString(String),
+    JsonValue(serde_json::Value),
+}
+
+fn extract_raw_config(config: &Bound<'_, PyAny>) -> PyResult<RawConverterConfig> {
+    if let Ok(s) = config.extract::<String>() {
+        return Ok(RawConverterConfig::JsonString(s));
+    }
+    if config.is_instance_of::<PyDict>() {
+        let val = py_to_json(config)?;
+        return Ok(RawConverterConfig::JsonValue(val));
+    }
+    Err(PyTypeError::new_err(
+        "converter config must be a dict or JSON string",
+    ))
+}
+
+impl RawConverterConfig {
+    fn parse(self) -> PyResult<ConverterConfig> {
+        let res = match self {
+            Self::DefaultUnpdf => return Ok(ConverterConfig::Unpdf(Default::default())),
+            Self::JsonString(s) => serde_json::from_str::<ConverterConfig>(&s),
+            Self::JsonValue(v) => serde_json::from_value::<ConverterConfig>(v),
+        };
+        res.map_err(|e| ConfigError::new_err(format!("invalid converter config: {e}")))
+    }
+}
+
+fn build_request(
+    pages: Option<String>,
+    password: Option<SecretString>,
+    languages: Option<Vec<String>>,
+    images: bool,
+) -> docler::Result<Request> {
+    let mut req = match pages {
+        Some(spec) => Request::pages(&spec)?,
+        None => Request::default(),
+    };
+    req.password = password;
+    if let Some(langs) = languages {
+        req = req.with_languages(langs);
+    }
+    req = req.with_images(images);
+    Ok(req)
+}
+
+/// Reusable async document converter built from a `ConverterConfig` dict or JSON string.
+#[pyclass(frozen, name = "Converter", module = "docler_rs")]
+pub struct PyConverter {
+    inner: Arc<dyn DoclerConverter>,
+}
+
+#[pymethods]
+impl PyConverter {
+    #[new]
+    fn new(py: Python<'_>, config: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let raw = extract_raw_config(config)?;
+        let cfg = raw.parse()?;
+        let inner = cfg.build().map_err(|e| docler_err_to_py(py, e))?;
+        Ok(Self { inner })
+    }
+
+    /// Human-readable converter identifier (e.g. `"unpdf"`, `"mistral"`, `"hybrid(unpdf+mistral)"`).
+    #[getter]
+    fn name(&self) -> String {
+        self.inner.name().into_owned()
+    }
+
+    /// MIME types supported by this converter.
+    #[getter]
+    fn mime_types(&self) -> Vec<String> {
+        self.inner
+            .mime_types()
+            .into_iter()
+            .map(Cow::into_owned)
+            .collect()
+    }
+
+    /// Convert a file path or raw document bytes asynchronously.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (source, *, pages = None, password = None, languages = None, images = true, mime_type = None, filename = None))]
+    fn convert<'py>(
+        &self,
+        py: Python<'py>,
+        source: &Bound<'py, PyAny>,
+        pages: Option<String>,
+        password: Option<String>,
+        languages: Option<Vec<String>>,
+        images: bool,
+        mime_type: Option<String>,
+        filename: Option<String>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let input = extract_source(source)?;
+        let password = password.map(SecretString::from);
+        let converter = Arc::clone(&self.inner);
+
+        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+            let req = build_request(pages, password, languages, images)
+                .map_err(docler_err_to_py_detached)?;
+            let src = load_source(input, mime_type, filename)
+                .await
+                .map_err(docler_err_to_py_detached)?;
+            let doc = docler_convert(converter.as_ref(), src, &req)
+                .await
+                .map_err(docler_err_to_py_detached)?;
+            Ok(PyDocument::new(doc))
+        })
+    }
+
+    fn __repr__(&self) -> String {
+        format!("Converter({:?})", self.inner.name())
+    }
+}
+
+/// Convert a file path or raw bytes asynchronously with a one-off converter configuration.
+#[allow(clippy::too_many_arguments)]
+#[pyfunction]
+#[pyo3(signature = (source, converter = None, *, pages = None, password = None, languages = None, images = true, mime_type = None, filename = None))]
+fn convert<'py>(
+    py: Python<'py>,
+    source: &Bound<'py, PyAny>,
+    converter: Option<&Bound<'py, PyAny>>,
+    pages: Option<String>,
+    password: Option<String>,
+    languages: Option<Vec<String>>,
+    images: bool,
+    mime_type: Option<String>,
+    filename: Option<String>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let input = extract_source(source)?;
+    let raw_cfg = match converter {
+        Some(cfg) => extract_raw_config(cfg)?,
+        None => RawConverterConfig::DefaultUnpdf,
+    };
+    let password = password.map(SecretString::from);
+
+    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        let cfg = raw_cfg.parse()?;
+        let conv = cfg.build().map_err(docler_err_to_py_detached)?;
+        let req =
+            build_request(pages, password, languages, images).map_err(docler_err_to_py_detached)?;
+        let src = load_source(input, mime_type, filename)
+            .await
+            .map_err(docler_err_to_py_detached)?;
+        let doc = docler_convert(conv.as_ref(), src, &req)
+            .await
+            .map_err(docler_err_to_py_detached)?;
+        Ok(PyDocument::new(doc))
+    })
+}
+
+/// Inspect a PDF file or raw PDF bytes off the event loop.
+#[pyfunction]
+#[pyo3(signature = (source, *, password = None))]
+fn pdf_info<'py>(
+    py: Python<'py>,
+    source: &Bound<'py, PyAny>,
+    password: Option<String>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let input = extract_source(source)?;
+    let password = password.map(SecretString::from);
+
+    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        let data = match input {
+            InputSource::Path(path) => Bytes::from(
+                tokio::fs::read(&path)
+                    .await
+                    .map_err(|e| docler_err_to_py_detached(docler::Error::from(e)))?,
+            ),
+            InputSource::Bytes(b) => b,
+        };
+
+        let info = tokio::task::spawn_blocking(move || {
+            pdf::inspect_pdf(&data, password.as_ref().map(SecretString::expose_secret))
+        })
+        .await
+        .map_err(|e| DoclerError::new_err(format!("PDF inspection task failed: {e}")))?
+        .map_err(docler_err_to_py_detached)?;
+
+        Python::attach(|py| {
+            let dict = PyDict::new(py);
+            dict.set_item("page_count", info.page_count)?;
+            dict.set_item("file_size", info.file_size)?;
+            dict.set_item("is_encrypted", info.is_encrypted)?;
+            dict.set_item("title", info.title)?;
+            dict.set_item("author", info.author)?;
+            Ok(dict.unbind())
+        })
+    })
+}
+
+/// List all compiled-in converters and their capabilities without reading environment API keys.
+#[pyfunction]
+fn converters<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
+    let placeholder_key = "placeholder";
+    let list: Vec<Box<dyn DoclerConverter>> = vec![
+        Box::new(Unpdf),
+        Box::new(PdfOxide),
+        Box::new(Undoc),
+        Box::new(Mistral::new(placeholder_key)),
+        Box::new(AzureDocIntelligence::new(
+            "https://placeholder.cognitiveservices.azure.com",
+            placeholder_key,
+        )),
+        Box::new(DoclingServe::default()),
+        Box::new(DataLab::new(placeholder_key)),
+        Box::new(Upstage::new(placeholder_key)),
+        Box::new(LlamaParse::new(placeholder_key)),
+    ];
+
+    let out = PyList::empty(py);
+    for conv in &list {
+        let mimes: Vec<String> = conv.mime_types().into_iter().map(Cow::into_owned).collect();
+        let sample = mimes.first().and_then(|m| conv.capabilities(m));
+
+        let entry = PyDict::new(py);
+        entry.set_item("name", conv.name().as_ref())?;
+        entry.set_item("mime_types", mimes)?;
+        entry.set_item("remote", sample.as_ref().is_some_and(|c| c.remote))?;
+        entry.set_item("images", sample.as_ref().is_some_and(|c| c.images))?;
+        entry.set_item(
+            "price_per_page_usd",
+            sample.and_then(|c| c.price_per_page_usd),
+        )?;
+        out.append(entry)?;
+    }
+
+    Ok(out)
+}
+
+/// Return the JSON Schema for `ConverterConfig` as a Python dict.
+#[pyfunction]
+fn config_schema<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+    let value = serde_json::to_value(ConverterConfig::json_schema())
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    json_to_py(py, &value)
+}
+
+#[pymodule]
+fn _docler_rs(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    m.add_class::<PyConverter>()?;
+    m.add_class::<PyDocument>()?;
+    m.add_class::<PyPage>()?;
+    m.add_class::<PyImage>()?;
+    m.add_function(wrap_pyfunction!(convert, m)?)?;
+    m.add_function(wrap_pyfunction!(pdf_info, m)?)?;
+    m.add_function(wrap_pyfunction!(converters, m)?)?;
+    m.add_function(wrap_pyfunction!(config_schema, m)?)?;
+    error::register_exceptions(py, m)?;
+    Ok(())
+}

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["maturin>=1.16,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "docler-rs"
+description = "Async Python bindings for docler document conversion with real page, slide, and sheet boundaries"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.14"
+dynamic = ["version"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/phil65/docler-rs"
+Repository = "https://github.com/phil65/docler-rs"
+Issues = "https://github.com/phil65/docler-rs/issues"
+
+[dependency-groups]
+dev = ["pytest>=9.2"]
+
+[tool.maturin]
+features = ["pyo3/extension-module"]
+python-source = "python"
+module-name = "docler_rs._docler_rs"

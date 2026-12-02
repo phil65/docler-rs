@@ -1,0 +1,117 @@
+# `docler-rs`
+
+Async Python bindings for [`docler`](https://github.com/phil65/docler-rs) — convert PDF, Office,
+and image documents to Markdown **with real page, slide, and sheet boundaries**.
+
+All conversions run on Rust's Tokio runtime without blocking the Python `asyncio` event loop or
+holding the GIL, so `asyncio.gather(...)` converts documents concurrently.
+
+## Installation
+
+Requires Python 3.14+.
+
+```bash
+pip install docler-rs
+# or with uv:
+uv add docler-rs
+```
+
+## Quick Start
+
+```python
+import asyncio
+from docler_rs import Converter, convert, pdf_info
+
+async def main() -> None:
+    # One-off conversion (defaults to {"type": "unpdf"})
+    doc = await convert("report.pdf", pages="1-3")
+    print(doc.unit, len(doc))
+    print(doc.markdown())  # includes <!-- docler:page_break {"next_page":N} --> markers
+
+    # Reuse a Converter instance across calls (shares HTTP clients for remote backends)
+    conv = Converter({"type": "pdf_oxide"})
+    doc_a, doc_b = await asyncio.gather(
+        conv.convert("a.pdf"),
+        conv.convert("b.pdf"),
+    )
+
+    # Export document.md + extracted images to a directory
+    doc_a.export_dir("./out")
+
+    # Inspect PDF metadata off the event loop
+    info = await pdf_info("report.pdf")
+    print(info["page_count"], info["is_encrypted"])
+
+asyncio.run(main())
+```
+
+`source` accepts a `str`, `os.PathLike` (read asynchronously off the event loop), or raw `bytes`
+(with optional `mime_type` and `filename` hints).
+
+## Converter Configurations
+
+`Converter(config)` and `convert(source, converter)` accept either a Python `dict` or a JSON
+string matching the `docler` CLI and HTTP API `ConverterConfig` schema (inspectable at runtime via
+`docler_rs.config_schema()`). Unknown fields are rejected with `ConfigError`.
+
+```python
+# Local pure-Rust converters
+{"type": "unpdf"}
+{"type": "pdf_oxide"}
+{"type": "undoc"}  # .docx, .xlsx, .pptx, .doc, .xls, .ppt
+
+# Remote OCR converters (read env vars by default, or pass "api_key" explicitly)
+{"type": "mistral"}                          # MISTRAL_API_KEY
+{"type": "datalab", "use_llm": False}        # DATALAB_API_KEY
+{"type": "upstage", "ocr": "auto"}           # UPSTAGE_API_KEY
+{"type": "llamaparse", "tier": "agentic"}    # LLAMAPARSE_API_KEY
+{"type": "azure"}                            # AZURE_DOC_INTELLIGENCE_ENDPOINT + _KEY
+{"type": "docling_serve", "endpoint": "http://localhost:5001"}
+
+# Composite converters
+{
+    "type": "hybrid",
+    "text": {"type": "unpdf"},
+    "ocr": {"type": "mistral"},
+    "ocr_reasons": ["scanned"],
+}
+{
+    "type": "router",
+    "routes": [
+        {"pattern": "application/pdf", "converter": {"type": "unpdf"}},
+        {"pattern": "application/*", "converter": {"type": "undoc"}},
+    ],
+}
+```
+
+Secrets passed via `api_key` are wrapped in `SecretString` internally and are never included in
+`repr()`, error messages, or `Document.to_dict()`.
+
+## Error Classes
+
+All docler-specific exceptions inherit from `DoclerError(Exception)`:
+
+| Exception | Cause |
+|---|---|
+| `DoclerError` | Base class for all docler errors (and unknown future variants) |
+| `ConfigError` | Invalid or unknown converter config dict/JSON (including unknown fields) |
+| `MissingConfigError` | Missing required config such as an API key or endpoint |
+| `UnsupportedError` | Converter does not support the input MIME type |
+| `InvalidPageSelectionError` | Malformed page spec or page number exceeding document length |
+| `PdfError` | PDF parsing, decryption, or slicing error |
+| `WrongPasswordError` | Encrypted PDF with missing or wrong password |
+| `BackendError` | Local or remote backend failure |
+| `HttpError` | Remote HTTP failure; exposes `.status: int \| None` and `.retryable: bool` |
+| `ConversionTimeoutError` | Conversion exceeded timeout |
+| `ContractError` | Backend violated the docler pipeline contract |
+
+Filesystem I/O errors raise Python's standard `OSError` (e.g. `FileNotFoundError`).
+
+## Development
+
+```bash
+cd crates/docler-py
+uv sync                                    # builds the extension (maturin) into .venv
+uv run pytest -q
+uv sync --reinstall-package docler-rs      # after changing Rust code: plain `uv sync` keeps the old build
+```

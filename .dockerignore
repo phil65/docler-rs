@@ -7,3 +7,9 @@ tests
 .env.*
 compose.yml
 Dockerfile
+
+# Python bindings build artifacts
+crates/docler-py/.venv
+crates/docler-py/.pytest_cache
+**/__pycache__
+**/*.so

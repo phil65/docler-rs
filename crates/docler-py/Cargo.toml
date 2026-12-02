@@ -1,0 +1,23 @@
+[package]
+name = "docler-py"
+description = "Async Python bindings for docler"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lib]
+name = "_docler_rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+bytes.workspace = true
+docler = { path = "../docler", features = ["all"] }
+pyo3 = { version = "0.30.1", features = ["abi3-py314"] }
+pyo3-async-runtimes = { version = "0.30", features = ["tokio-runtime"] }
+secrecy.workspace = true
+serde_json.workspace = true
+tokio.workspace = true

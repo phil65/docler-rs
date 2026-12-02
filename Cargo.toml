@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/docler", "crates/docler-server", "crates/docler-cli"]
+members = ["crates/docler", "crates/docler-server", "crates/docler-cli", "crates/docler-py"]
 resolver = "3"
 
 [workspace.package]
