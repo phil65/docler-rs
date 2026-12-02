@@ -19,6 +19,18 @@ pub use backends::local::Undoc;
 pub use backends::local::Unpdf;
 #[cfg(feature = "pdf-inspector")]
 pub use backends::local::{OcrClassifier, PageClassification};
+#[cfg(feature = "azure")]
+pub use backends::remote::AzureDocIntelligence;
+#[cfg(feature = "datalab")]
+pub use backends::remote::DataLab;
+#[cfg(feature = "docling-serve")]
+pub use backends::remote::DoclingServe;
+#[cfg(feature = "llamaparse")]
+pub use backends::remote::LlamaParse;
+#[cfg(feature = "mistral")]
+pub use backends::remote::Mistral;
+#[cfg(feature = "upstage")]
+pub use backends::remote::Upstage;
 
 pub use converter::{
     Capabilities, Converter, Numbering, PageSelection, Request, Selection, Source,

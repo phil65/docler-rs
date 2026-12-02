@@ -45,6 +45,12 @@ jobs:
           - "--no-default-features --features pdf-oxide"
           - "--no-default-features --features pdf-inspector"
           - "--no-default-features --features undoc"
+          - "--no-default-features --features mistral"
+          - "--no-default-features --features azure"
+          - "--no-default-features --features docling-serve"
+          - "--no-default-features --features datalab"
+          - "--no-default-features --features upstage"
+          - "--no-default-features --features llamaparse"
           - "--all-features"
     steps:
       - name: Checkout repository

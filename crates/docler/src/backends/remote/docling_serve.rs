@@ -1,0 +1,584 @@
+use std::borrow::Cow;
+use std::path::Path;
+
+use async_trait::async_trait;
+use reqwest::Client;
+use reqwest::multipart::{Form, Part};
+use secrecy::{ExposeSecret as _, SecretString};
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use crate::backends::remote::http::{
+    RetryConfig, decode_data_uri, default_client, send_post_with_retry,
+};
+use crate::converter::{
+    Capabilities, Converter, Numbering, Request, Selection, Source, strip_mime_params,
+};
+use crate::error::{Error, Result};
+use crate::markdown::create_image_reference;
+use crate::model::{Image, PageUnit, RawDocument, RawPage};
+
+const CONVERTER_NAME: &str = "docling_serve";
+const DEFAULT_ENDPOINT: &str = "http://localhost:5001";
+const CONVERT_FILE_PATH: &str = "/v1/convert/file";
+const PAGE_BREAK_PLACEHOLDER: &str = "<!-- docler_split -->";
+
+const PDF_MIME: &str = "application/pdf";
+const DOCX_MIME: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const XLSX_MIME: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const PPTX_MIME: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+const HTML_MIME: &str = "text/html";
+const PNG_MIME: &str = "image/png";
+const JPEG_MIME: &str = "image/jpeg";
+const TIFF_MIME: &str = "image/tiff";
+const BMP_MIME: &str = "image/bmp";
+const WEBP_MIME: &str = "image/webp";
+
+const SUPPORTED_MIMES: &[&str] = &[
+    PDF_MIME, DOCX_MIME, XLSX_MIME, PPTX_MIME, HTML_MIME, PNG_MIME, JPEG_MIME, TIFF_MIME, BMP_MIME,
+    WEBP_MIME,
+];
+
+/// Remote document converter backed by a `docling-serve` v1 HTTP service
+/// (`POST /v1/convert/file`).
+///
+/// Uses [`Selection::None`] and [`Numbering::Sequential`] for PDFs so the `docler` pipeline
+/// slices arbitrary (including disjoint, e.g. `"1,3,5"`) page selections locally with `lopdf`
+/// before uploading; `docling-serve`'s native `page_range` only supports a single contiguous span.
+#[derive(Debug, Clone)]
+pub struct DoclingServe {
+    endpoint: String,
+    api_key: Option<SecretString>,
+    ocr_engine: Option<String>,
+    do_ocr: bool,
+    do_table_structure: bool,
+    image_export_mode: Option<String>,
+    client: Client,
+    retry: RetryConfig,
+}
+
+impl Default for DoclingServe {
+    fn default() -> Self {
+        Self::new(DEFAULT_ENDPOINT)
+    }
+}
+
+impl DoclingServe {
+    /// Create a [`DoclingServe`] converter targeting `endpoint` (e.g. `"http://localhost:5001"`).
+    #[must_use]
+    pub fn new(endpoint: impl Into<String>) -> Self {
+        Self {
+            endpoint: endpoint.into().trim_end_matches('/').to_owned(),
+            api_key: None,
+            ocr_engine: None,
+            do_ocr: true,
+            do_table_structure: true,
+            image_export_mode: None,
+            client: default_client(),
+            retry: RetryConfig::default(),
+        }
+    }
+
+    /// Set an optional API key sent in the `X-Api-Key` header.
+    #[must_use]
+    pub fn with_api_key(mut self, api_key: impl Into<SecretString>) -> Self {
+        self.api_key = Some(api_key.into());
+        self
+    }
+
+    /// Set the OCR engine / preset name sent in the `ocr_engine` form field.
+    #[must_use]
+    pub fn with_ocr_engine(mut self, ocr_engine: impl Into<String>) -> Self {
+        self.ocr_engine = Some(ocr_engine.into());
+        self
+    }
+
+    /// Enable or disable OCR (`do_ocr`, default `true`).
+    #[must_use]
+    pub fn with_do_ocr(mut self, do_ocr: bool) -> Self {
+        self.do_ocr = do_ocr;
+        self
+    }
+
+    /// Enable or disable table structure extraction (`do_table_structure`, default `true`).
+    #[must_use]
+    pub fn with_do_table_structure(mut self, do_table_structure: bool) -> Self {
+        self.do_table_structure = do_table_structure;
+        self
+    }
+
+    /// Override the `image_export_mode` form field. When unset, defaults to `"embedded"` when
+    /// `Request::images` is `true` and `"placeholder"` otherwise.
+    #[must_use]
+    pub fn with_image_export_mode(mut self, mode: impl Into<String>) -> Self {
+        self.image_export_mode = Some(mode.into());
+        self
+    }
+
+    /// Use a custom [`reqwest::Client`].
+    #[must_use]
+    pub fn with_client(mut self, client: Client) -> Self {
+        self.client = client;
+        self
+    }
+
+    /// Override the HTTP retry policy.
+    #[must_use]
+    pub fn with_retry(mut self, retry: RetryConfig) -> Self {
+        self.retry = retry;
+        self
+    }
+}
+
+#[async_trait]
+impl Converter for DoclingServe {
+    fn name(&self) -> Cow<'_, str> {
+        Cow::Borrowed(CONVERTER_NAME)
+    }
+
+    fn mime_types(&self) -> Vec<Cow<'_, str>> {
+        SUPPORTED_MIMES.iter().copied().map(Cow::Borrowed).collect()
+    }
+
+    fn capabilities(&self, mime_type: &str) -> Option<Capabilities> {
+        let unit = match mime_type {
+            PDF_MIME => PageUnit::PdfPage,
+            PPTX_MIME => PageUnit::Slide,
+            XLSX_MIME => PageUnit::Sheet,
+            DOCX_MIME => PageUnit::ExplicitBreak,
+            HTML_MIME | PNG_MIME | JPEG_MIME | TIFF_MIME | BMP_MIME | WEBP_MIME => PageUnit::Whole,
+            _ => return None,
+        };
+
+        // `docling-serve` only supports a single contiguous `page_range` `(start, end)`, not
+        // arbitrary disjoint sets like `"1,3,5"`. Declaring `Selection::None` lets the pipeline
+        // slice PDFs cleanly with `lopdf` for every selection, and `Numbering::Sequential`
+        // renumbers the 1..=k split pages back to their true source page numbers.
+        Some(Capabilities {
+            unit,
+            page_selection: Selection::None,
+            numbering: Numbering::Sequential,
+            password: false,
+            images: true,
+            remote: true,
+            price_per_page_usd: None,
+        })
+    }
+
+    async fn convert_raw(&self, src: &Source, req: &Request) -> Result<RawDocument> {
+        let mime = strip_mime_params(&src.mime_type).to_ascii_lowercase();
+        let filename = upload_filename(src.name.as_deref(), &mime);
+        let url = format!("{}{}", self.endpoint, CONVERT_FILE_PATH);
+        let image_export_mode = self.image_export_mode.as_deref().unwrap_or(if req.images {
+            "embedded"
+        } else {
+            "placeholder"
+        });
+
+        let resp = send_post_with_retry(CONVERTER_NAME, &self.retry, || {
+            let file_part = Part::bytes(src.data.to_vec())
+                .file_name(filename.clone())
+                .mime_str(&mime)
+                .expect("normalized supported MIME type is valid");
+
+            let mut form = Form::new()
+                .part("files", file_part)
+                .text("to_formats", "md")
+                .text("do_ocr", self.do_ocr.to_string())
+                .text("do_table_structure", self.do_table_structure.to_string())
+                .text("image_export_mode", image_export_mode.to_owned())
+                .text("md_page_break_placeholder", PAGE_BREAK_PLACEHOLDER);
+
+            if let Some(ref engine) = self.ocr_engine {
+                form = form.text("ocr_engine", engine.clone());
+            }
+            for lang in &req.languages {
+                form = form.text("ocr_lang", lang.clone());
+            }
+
+            let mut builder = self.client.post(&url).multipart(form);
+            if let Some(ref key) = self.api_key {
+                builder = builder.header("X-Api-Key", key.expose_secret());
+            }
+            builder
+        })
+        .await?;
+
+        let parsed: ConvertResponse = resp.json().await.map_err(|e| Error::Backend {
+            converter: CONVERTER_NAME.to_owned(),
+            message: format!("failed to parse docling-serve JSON response: {e}"),
+        })?;
+
+        if !matches!(parsed.status.as_str(), "success" | "partial_success") {
+            let detail = format_errors(&parsed.errors);
+            let message = if detail.is_empty() {
+                format!("conversion failed with status `{}`", parsed.status)
+            } else {
+                format!(
+                    "conversion failed with status `{}`: {detail}",
+                    parsed.status
+                )
+            };
+            return Err(Error::Backend {
+                converter: CONVERTER_NAME.to_owned(),
+                message,
+            });
+        }
+
+        let md_content = parsed.document.and_then(|d| d.md_content).ok_or_else(|| {
+            let detail = format_errors(&parsed.errors);
+            let message = if detail.is_empty() {
+                "response missing `document.md_content`".to_owned()
+            } else {
+                format!("response missing `document.md_content`: {detail}")
+            };
+            Error::Backend {
+                converter: CONVERTER_NAME.to_owned(),
+                message,
+            }
+        })?;
+
+        let mut pages = Vec::new();
+        let mut images = Vec::new();
+
+        for (idx, chunk) in md_content.split(PAGE_BREAK_PLACEHOLDER).enumerate() {
+            let page_num = u32::try_from(idx + 1).map_err(|_| Error::Backend {
+                converter: CONVERTER_NAME.to_owned(),
+                message: "page count exceeds u32::MAX".to_owned(),
+            })?;
+            let trimmed = chunk.trim();
+            let markdown = if req.images {
+                extract_data_uri_images(trimmed, page_num, &mut images)
+            } else {
+                trimmed.to_owned()
+            };
+            pages.push(RawPage::new(page_num, markdown));
+        }
+
+        let mut extra = Map::new();
+        if let Some(timings) = parsed.timings
+            && !timings.is_empty()
+        {
+            extra.insert("timings".to_owned(), Value::Object(timings));
+        }
+        if let Some(processing_time) = parsed.processing_time {
+            extra.insert("processing_time".to_owned(), Value::from(processing_time));
+        }
+
+        let page_count = u32::try_from(pages.len()).ok();
+        Ok(RawDocument {
+            pages,
+            images,
+            page_count,
+            extra,
+            ..RawDocument::default()
+        })
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ConvertResponse {
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    document: Option<ConvertDocument>,
+    #[serde(default)]
+    errors: Vec<Value>,
+    #[serde(default)]
+    processing_time: Option<f64>,
+    #[serde(default)]
+    timings: Option<Map<String, Value>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ConvertDocument {
+    #[serde(default)]
+    md_content: Option<String>,
+}
+
+fn upload_filename(source_name: Option<&str>, mime_type: &str) -> String {
+    if let Some(name) = source_name
+        && let Some(file_name) = Path::new(name).file_name().and_then(|n| n.to_str())
+        && !file_name.is_empty()
+    {
+        return file_name.to_owned();
+    }
+    let ext = match mime_type {
+        PDF_MIME => "pdf",
+        DOCX_MIME => "docx",
+        XLSX_MIME => "xlsx",
+        PPTX_MIME => "pptx",
+        HTML_MIME => "html",
+        PNG_MIME => "png",
+        JPEG_MIME => "jpg",
+        TIFF_MIME => "tiff",
+        BMP_MIME => "bmp",
+        WEBP_MIME => "webp",
+        _ => "bin",
+    };
+    format!("document.{ext}")
+}
+
+fn format_errors(errors: &[Value]) -> String {
+    errors
+        .iter()
+        .map(|err| {
+            err.get("error_message")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned)
+                .or_else(|| err.as_str().map(ToOwned::to_owned))
+                .unwrap_or_else(|| err.to_string())
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// Extract embedded `![alt](data:image/...;base64,...)` references from `markdown`, appending
+/// decoded [`Image`]s with canonical `img-{n}` IDs and rewriting links to `![{id}]({id}.{ext})`.
+fn extract_data_uri_images(markdown: &str, page_num: u32, images: &mut Vec<Image>) -> String {
+    if !markdown.contains("![") {
+        return markdown.to_owned();
+    }
+
+    let mut out = String::with_capacity(markdown.len());
+    let mut rest = markdown;
+
+    while let Some(bang_pos) = rest.find("![") {
+        out.push_str(&rest[..bang_pos]);
+        let after_bang = &rest[bang_pos + 2..];
+
+        let Some(close_bracket) = after_bang.find(']') else {
+            out.push_str(&rest[bang_pos..]);
+            return out;
+        };
+        let alt = &after_bang[..close_bracket];
+        let after_bracket = &after_bang[close_bracket + 1..];
+
+        if !after_bracket.starts_with('(') {
+            out.push_str(&rest[bang_pos..bang_pos + 2 + close_bracket + 1]);
+            rest = after_bracket;
+            continue;
+        }
+
+        let after_paren = &after_bracket[1..];
+        let Some(close_paren) = after_paren.find(')') else {
+            out.push_str(&rest[bang_pos..]);
+            return out;
+        };
+
+        let target = after_paren[..close_paren].trim();
+        let consumed_len = 2 + close_bracket + 1 + 1 + close_paren + 1;
+
+        if let Some((mime_type, data)) = decode_data_uri(target)
+            && mime_type.starts_with("image/")
+        {
+            let id = format!("img-{}", images.len());
+            let description = if alt.trim().is_empty() {
+                None
+            } else {
+                Some(alt.trim().to_owned())
+            };
+            let img = Image {
+                id: id.clone(),
+                page: Some(page_num),
+                mime_type,
+                data,
+                description,
+            };
+            let filename = img.filename();
+            images.push(img);
+            out.push_str(&create_image_reference(&id, &filename));
+        } else {
+            out.push_str(&rest[bang_pos..bang_pos + consumed_len]);
+        }
+
+        rest = &rest[bang_pos + consumed_len..];
+    }
+
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD as BASE64;
+    use bytes::Bytes;
+    use serde_json::json;
+    use wiremock::matchers::{header, method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use super::*;
+    use crate::convert;
+
+    fn fixture(name: &str) -> Vec<u8> {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures")
+            .join(name);
+        std::fs::read(&path).unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()))
+    }
+
+    fn no_retry() -> RetryConfig {
+        RetryConfig {
+            max_retries: 0,
+            initial_backoff: Duration::from_millis(1),
+            max_backoff: Duration::from_millis(5),
+        }
+    }
+
+    #[tokio::test]
+    async fn converts_pdf_with_page_breaks_and_embedded_images() {
+        let server = MockServer::start().await;
+        let png_bytes = b"\x89PNG\r\n\x1a\nfake";
+        let png_b64 = BASE64.encode(png_bytes);
+        let md = format!(
+            "# Page One\n\n![Figure](data:image/png;base64,{png_b64})\n\n{PAGE_BREAK_PLACEHOLDER}\n\n# Page Two\n\nBody text"
+        );
+
+        Mock::given(method("POST"))
+            .and(path(CONVERT_FILE_PATH))
+            .and(header("X-Api-Key", "test-secret"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "status": "success",
+                "document": {
+                    "filename": "sample.pdf",
+                    "md_content": md,
+                },
+                "errors": [],
+                "processing_time": 0.25,
+                "timings": {"convert": 0.25},
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let conv = DoclingServe::new(server.uri())
+            .with_api_key("test-secret")
+            .with_ocr_engine("rapidocr")
+            .with_retry(no_retry());
+
+        let src = Source::from_bytes(fixture("pdf_sample_page_nums.pdf"), PDF_MIME)
+            .with_name("sample.pdf");
+        let doc = convert(&conv, src, &Request::default()).await.unwrap();
+
+        assert_eq!(doc.metadata.converter, "docling_serve");
+        assert_eq!(doc.unit, PageUnit::PdfPage);
+        assert_eq!(doc.pages.len(), 2);
+        assert_eq!(doc.pages[0].number, 1);
+        assert_eq!(doc.pages[0].markdown, "# Page One\n\n![img-0](img-0.png)");
+        assert_eq!(doc.pages[1].number, 2);
+        assert_eq!(doc.pages[1].markdown, "# Page Two\n\nBody text");
+
+        assert_eq!(doc.images.len(), 1);
+        assert_eq!(doc.images[0].id, "img-0");
+        assert_eq!(doc.images[0].page, Some(1));
+        assert_eq!(doc.images[0].mime_type, "image/png");
+        assert_eq!(doc.images[0].data, Bytes::from_static(png_bytes));
+        assert_eq!(doc.images[0].description.as_deref(), Some("Figure"));
+    }
+
+    #[tokio::test]
+    async fn page_selection_slices_and_renumbers_to_source_pages() {
+        let server = MockServer::start().await;
+        let png_bytes = b"\x89PNG\r\n\x1a\npage3";
+        let png_b64 = BASE64.encode(png_bytes);
+        let md = format!(
+            "Second page text\n\n{PAGE_BREAK_PLACEHOLDER}\n\nThird page text ![Chart](data:image/png;base64,{png_b64})"
+        );
+
+        Mock::given(method("POST"))
+            .and(path(CONVERT_FILE_PATH))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "status": "success",
+                "document": {
+                    "md_content": md,
+                },
+                "errors": [],
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let conv = DoclingServe::new(server.uri()).with_retry(no_retry());
+        let src = Source::from_bytes(fixture("pdf_sample_page_nums.pdf"), PDF_MIME);
+        let req = Request::pages("2-3").unwrap();
+
+        let doc = convert(&conv, src, &req).await.unwrap();
+
+        assert_eq!(doc.pages.len(), 2);
+        assert_eq!(doc.pages[0].number, 2);
+        assert_eq!(doc.pages[0].markdown, "Second page text");
+        assert_eq!(doc.pages[1].number, 3);
+        assert_eq!(doc.pages[1].markdown, "Third page text ![img-0](img-0.png)");
+        assert_eq!(doc.images.len(), 1);
+        assert_eq!(doc.images[0].page, Some(3));
+    }
+
+    #[tokio::test]
+    async fn handles_failed_status_and_http_server_errors() {
+        let server = MockServer::start().await;
+
+        Mock::given(method("POST"))
+            .and(path(CONVERT_FILE_PATH))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "status": "failure",
+                "document": {
+                    "md_content": null,
+                },
+                "errors": [
+                    {
+                        "component_type": "pipeline",
+                        "module_name": "converter",
+                        "error_message": "boom",
+                    }
+                ],
+            })))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+
+        Mock::given(method("POST"))
+            .and(path(CONVERT_FILE_PATH))
+            .respond_with(ResponseTemplate::new(500).set_body_string("internal error"))
+            .mount(&server)
+            .await;
+
+        let conv = DoclingServe::new(server.uri()).with_retry(no_retry());
+        let pdf = fixture("pdf_sample_page_nums.pdf");
+
+        let err = convert(
+            &conv,
+            Source::from_bytes(pdf.clone(), PDF_MIME),
+            &Request::default(),
+        )
+        .await
+        .unwrap_err();
+        match err {
+            Error::Backend { converter, message } => {
+                assert_eq!(converter, "docling_serve");
+                assert!(message.contains("failure"), "unexpected message: {message}");
+                assert!(message.contains("boom"), "unexpected message: {message}");
+            }
+            other => panic!("expected Error::Backend, got {other:?}"),
+        }
+
+        let err = convert(
+            &conv,
+            Source::from_bytes(pdf, PDF_MIME),
+            &Request::default(),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            Error::Http {
+                status: Some(500),
+                retryable: false,
+                ..
+            }
+        ));
+    }
+}

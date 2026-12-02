@@ -46,9 +46,9 @@ Remote document-conversion APIs (rows populated as each backend is implemented):
 
 | Spec | URL | Targets | Code | Update check |
 |---|---|---|---|---|
-| Azure AI Document Intelligence | https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/prebuilt/layout | TBD (Phase 3) | `crates/docler/src/backends/remote/azure.rs` | same URL |
-| Datalab Marker API | https://www.datalab.to/app/reference | TBD (Phase 4) | `crates/docler/src/backends/remote/datalab.rs` | https://www.datalab.to/openapi.json |
-| docling-serve | https://github.com/docling-project/docling-serve/blob/main/docs/usage.md | TBD (Phase 3) | `crates/docler/src/backends/remote/docling_serve.rs` | https://github.com/docling-project/docling-serve/releases |
-| LlamaParse | https://developers.llamaindex.ai/llamaparse/parse/ | TBD (Phase 4) | `crates/docler/src/backends/remote/llamaparse.rs` | same URL |
-| Mistral OCR | https://docs.mistral.ai/api/endpoint/ocr | TBD (Phase 3) | `crates/docler/src/backends/remote/mistral.rs` | same URL |
-| Upstage Document Parse | https://console.upstage.ai/api/document-digitization/document-parsing | TBD (Phase 4) | `crates/docler/src/backends/remote/upstage.rs` | same URL |
+| Azure AI Document Intelligence | https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/prebuilt/layout | REST API `2024-11-30`, `POST /documentintelligence/documentModels/{model}:analyze` (`prebuilt-layout`), poll `Operation-Location`, `GET .../figures/{id}` | `crates/docler/src/backends/remote/azure.rs` | same URL |
+| Datalab Marker API | https://www.datalab.to/app/reference | API v1, `POST /api/v1/marker` (`paginate=true`, 0-based `page_range`) → poll `request_check_url` | `crates/docler/src/backends/remote/datalab.rs` | https://www.datalab.to/openapi.json |
+| docling-serve | https://github.com/docling-project/docling-serve/blob/main/docs/usage.md | v1 API, `POST /v1/convert/file` (multipart form fields + `md_page_break_placeholder`) | `crates/docler/src/backends/remote/docling_serve.rs` | https://github.com/docling-project/docling-serve/releases |
+| LlamaParse | https://developers.llamaindex.ai/llamaparse/parse/ | REST API v1, `POST /api/v1/parsing/upload` (0-based `target_pages`) → poll `/job/{id}` → `GET /result/json` + `/result/image/{name}` | `crates/docler/src/backends/remote/llamaparse.rs` | same URL |
+| Mistral OCR | https://docs.mistral.ai/api/endpoint/ocr | `POST /v1/files` + `GET /v1/files/{id}/url` + `POST /v1/ocr` (`mistral-ocr-latest`) + guaranteed `DELETE /v1/files/{id}` | `crates/docler/src/backends/remote/mistral.rs` | same URL |
+| Upstage Document Parse | https://console.upstage.ai/api/document-digitization/document-parsing | API v1, `POST /v1/document-digitization` (`document-parse`, pipeline PDF slicing, `elements[].page`) | `crates/docler/src/backends/remote/upstage.rs` | same URL |
