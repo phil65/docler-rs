@@ -20,6 +20,8 @@ futures = "0.3"
 ignore = "0.4"
 lopdf = "0.45"
 mime_guess = "2"
+pdf-inspector = { version = "1.27", default-features = false }
+pdf_oxide = "0.3.78"
 pulldown-cmark = { version = "0.13", default-features = false }
 secrecy = { version = "0.10", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
@@ -27,3 +29,5 @@ serde_json = "1"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "fs", "macros", "sync", "time"] }
 tracing = "0.1"
+undoc = { version = "0.30", default-features = false, features = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "codepages"] }
+unpdf = { version = "0.56", default-features = false }

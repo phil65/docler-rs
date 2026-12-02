@@ -41,6 +41,10 @@ jobs:
       matrix:
         features:
           - "--no-default-features"
+          - "--no-default-features --features unpdf"
+          - "--no-default-features --features pdf-oxide"
+          - "--no-default-features --features pdf-inspector"
+          - "--no-default-features --features undoc"
           - "--all-features"
     steps:
       - name: Checkout repository

@@ -1,0 +1,205 @@
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+
+use async_trait::async_trait;
+use bytes::Bytes;
+use secrecy::ExposeSecret as _;
+use unpdf::render::{BlockRenderer, CleanupPipeline};
+use unpdf::{Block, CleanupPreset, PageSelection, ParseOptions, RenderOptions, Resource};
+
+use crate::converter::{Capabilities, Converter, Numbering, Request, Selection, Source};
+use crate::error::{Error, Result};
+use crate::model::{Image, PageUnit, RawDocument, RawPage};
+
+const CONVERTER_NAME: &str = "unpdf";
+const PDF_MIME: &str = "application/pdf";
+
+/// Local pure-Rust PDF converter backed by [`unpdf`].
+#[derive(Debug, Clone, Default)]
+pub struct Unpdf;
+
+impl Unpdf {
+    /// Create a new [`Unpdf`] converter.
+    #[must_use]
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+#[async_trait]
+impl Converter for Unpdf {
+    fn name(&self) -> Cow<'_, str> {
+        Cow::Borrowed(CONVERTER_NAME)
+    }
+
+    fn mime_types(&self) -> Vec<Cow<'_, str>> {
+        vec![Cow::Borrowed(PDF_MIME)]
+    }
+
+    fn capabilities(&self, mime_type: &str) -> Option<Capabilities> {
+        if mime_type == PDF_MIME {
+            Some(Capabilities {
+                unit: PageUnit::PdfPage,
+                page_selection: Selection::Native,
+                numbering: Numbering::Source,
+                password: true,
+                images: true,
+                remote: false,
+                price_per_page_usd: None,
+            })
+        } else {
+            None
+        }
+    }
+
+    async fn convert_raw(&self, src: &Source, req: &Request) -> Result<RawDocument> {
+        let data = src.data.clone();
+        let password = req.password.as_ref().map(|s| s.expose_secret().to_owned());
+        let resolved_pages = req.resolved_pages().map(ToOwned::to_owned);
+        let extract_images = req.images;
+
+        tokio::task::spawn_blocking(move || {
+            convert_blocking(&data, password.as_deref(), resolved_pages, extract_images)
+        })
+        .await
+        .map_err(|e| Error::Backend {
+            converter: CONVERTER_NAME.to_owned(),
+            message: format!("unpdf worker task panicked: {e}"),
+        })?
+    }
+}
+
+fn convert_blocking(
+    data: &[u8],
+    password: Option<&str>,
+    resolved_pages: Option<Vec<u32>>,
+    extract_images: bool,
+) -> Result<RawDocument> {
+    let mut parse_opts = ParseOptions::new().with_resources(extract_images);
+    if let Some(pw) = password {
+        parse_opts = parse_opts.with_password(pw);
+    }
+    if let Some(ref pages) = resolved_pages {
+        parse_opts = parse_opts.with_pages(PageSelection::Pages(pages.clone()));
+    }
+
+    let mut doc = unpdf::parse_bytes_with_options(data, parse_opts).map_err(map_error)?;
+
+    if let Some(ref wanted) = resolved_pages {
+        let wanted_set: HashSet<u32> = wanted.iter().copied().collect();
+        doc.pages.retain(|p| wanted_set.contains(&p.number));
+    }
+    doc.pages.sort_by_key(|p| p.number);
+
+    // Collect embedded images from all selected pages and map unpdf's original resource IDs
+    // (which may be deduplicated across pages by `unpdf`) to docler's canonical `img-{n}` IDs
+    // and `{id}.{ext}` filenames.
+    let mut images = Vec::new();
+    let mut resource_map: HashMap<String, (String, String)> = HashMap::new();
+
+    if extract_images {
+        for page in &doc.pages {
+            for (orig_id, resource) in &page.images {
+                if !resource.is_image()
+                    || resource.data.is_empty()
+                    || resource_map.contains_key(orig_id)
+                {
+                    continue;
+                }
+
+                let id = format!("img-{}", images.len());
+                let mime_type = if resource.mime_type.is_empty() {
+                    Resource::detect_mime_type(&resource.data)
+                        .unwrap_or("application/octet-stream")
+                        .to_owned()
+                } else {
+                    resource.mime_type.clone()
+                };
+
+                let img = Image {
+                    id: id.clone(),
+                    page: Some(page.number),
+                    mime_type,
+                    data: Bytes::from(resource.data.clone()),
+                    description: None,
+                };
+                let filename = img.filename();
+                resource_map.insert(orig_id.clone(), (id, filename));
+                images.push(img);
+            }
+        }
+    }
+
+    // Rewrite `Block::Image` references to match `img.filename()` and drop any unmapped image
+    // blocks so no dangling internal image reference can ever be emitted.
+    for page in &mut doc.pages {
+        page.elements.retain_mut(|block| match block {
+            Block::Image {
+                resource_id,
+                alt_text,
+                ..
+            } => {
+                let Some((docler_id, filename)) = resource_map.get(resource_id.as_str()) else {
+                    return false;
+                };
+                *resource_id = filename.clone();
+                if alt_text.as_deref().is_none_or(str::is_empty) {
+                    *alt_text = Some(docler_id.clone());
+                }
+                true
+            }
+            _ => true,
+        });
+    }
+
+    // Render each page individually using `BlockRenderer` + `CleanupPipeline` so form-field
+    // summaries are not repeated per page and rendering stays O(pages).
+    let block_renderer = BlockRenderer::new(RenderOptions::default());
+    let cleanup = CleanupPipeline::from_preset(CleanupPreset::Standard);
+
+    let pages = doc
+        .pages
+        .iter()
+        .map(|page| {
+            let markdown = render_page_markdown(page, &block_renderer, &cleanup);
+            RawPage::new(page.number, markdown)
+        })
+        .collect();
+
+    let title = doc.metadata.title.filter(|s| !s.trim().is_empty());
+    let author = doc.metadata.author.filter(|s| !s.trim().is_empty());
+
+    Ok(RawDocument {
+        pages,
+        images,
+        title,
+        author,
+        page_count: Some(doc.metadata.page_count),
+        ..RawDocument::default()
+    })
+}
+
+fn render_page_markdown(
+    page: &unpdf::Page,
+    block_renderer: &BlockRenderer,
+    cleanup: &CleanupPipeline,
+) -> String {
+    let mut raw = String::new();
+    let mut previous: Option<&Block> = None;
+    for block in &page.elements {
+        let rendered = block_renderer.render_block_after(previous, block);
+        raw.push_str(&rendered);
+        previous = Some(block);
+    }
+    cleanup.process(&raw).trim().to_owned()
+}
+
+fn map_error(err: unpdf::Error) -> Error {
+    match err {
+        unpdf::Error::InvalidPassword | unpdf::Error::Encrypted => Error::WrongPassword,
+        other => Error::Backend {
+            converter: CONVERTER_NAME.to_owned(),
+            message: other.to_string(),
+        },
+    }
+}

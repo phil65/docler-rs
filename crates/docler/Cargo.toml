@@ -11,7 +11,12 @@ keywords = ["document", "pdf", "markdown", "ocr", "conversion"]
 categories = ["text-processing", "parsing"]
 
 [features]
-default = []
+default = ["unpdf", "undoc"]
+unpdf = ["dep:unpdf"]
+pdf-oxide = ["dep:pdf_oxide"]
+pdf-inspector = ["dep:pdf-inspector"]
+undoc = ["dep:undoc"]
+local = ["unpdf", "pdf-oxide", "pdf-inspector", "undoc"]
 
 [dependencies]
 async-trait.workspace = true
@@ -22,6 +27,8 @@ futures.workspace = true
 ignore.workspace = true
 lopdf.workspace = true
 mime_guess.workspace = true
+pdf-inspector = { workspace = true, optional = true }
+pdf_oxide = { workspace = true, optional = true }
 pulldown-cmark.workspace = true
 secrecy.workspace = true
 serde.workspace = true
@@ -29,6 +36,8 @@ serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+undoc = { workspace = true, optional = true }
+unpdf = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile = "3"

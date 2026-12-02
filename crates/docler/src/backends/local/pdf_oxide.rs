@@ -1,0 +1,222 @@
+use std::borrow::Cow;
+
+use async_trait::async_trait;
+use bytes::Bytes;
+use pdf_oxide::PdfDocument;
+use pdf_oxide::converters::ConversionOptions;
+use pdf_oxide::extractors::{ImageData, PdfImage};
+use secrecy::ExposeSecret as _;
+
+use crate::converter::{
+    Capabilities, Converter, Numbering, Request, Selection, Source, strip_mime_params,
+};
+use crate::error::{Error, Result};
+use crate::markdown::create_image_reference;
+use crate::model::{Image, PageUnit, RawDocument, RawPage};
+
+const CONVERTER_NAME: &str = "pdf_oxide";
+const PDF_MIME: &str = "application/pdf";
+
+/// Local PDF converter backed by `pdf_oxide`.
+#[derive(Debug, Clone, Default)]
+pub struct PdfOxide;
+
+impl PdfOxide {
+    /// Create a new [`PdfOxide`] converter.
+    #[must_use]
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+#[async_trait]
+impl Converter for PdfOxide {
+    fn name(&self) -> Cow<'_, str> {
+        Cow::Borrowed(CONVERTER_NAME)
+    }
+
+    fn mime_types(&self) -> Vec<Cow<'_, str>> {
+        vec![Cow::Borrowed(PDF_MIME)]
+    }
+
+    fn capabilities(&self, mime_type: &str) -> Option<Capabilities> {
+        if strip_mime_params(mime_type).eq_ignore_ascii_case(PDF_MIME) {
+            Some(Capabilities {
+                unit: PageUnit::PdfPage,
+                page_selection: Selection::Native,
+                numbering: Numbering::Source,
+                password: true,
+                images: true,
+                remote: false,
+                price_per_page_usd: None,
+            })
+        } else {
+            None
+        }
+    }
+
+    async fn convert_raw(&self, src: &Source, req: &Request) -> Result<RawDocument> {
+        let data = src.data.to_vec();
+        let password = req.password.as_ref().map(|s| s.expose_secret().to_owned());
+        let requested_pages = req.resolved_pages().map(<[u32]>::to_vec);
+        let extract_images = req.images;
+
+        tokio::task::spawn_blocking(move || {
+            convert_blocking(data, password.as_deref(), requested_pages, extract_images)
+        })
+        .await
+        .map_err(|e| Error::Backend {
+            converter: CONVERTER_NAME.to_owned(),
+            message: format!("pdf_oxide task panicked: {e}"),
+        })?
+    }
+}
+
+fn convert_blocking(
+    data: Vec<u8>,
+    password: Option<&str>,
+    requested_pages: Option<Vec<u32>>,
+    extract_images: bool,
+) -> Result<RawDocument> {
+    let doc = PdfDocument::from_bytes(data).map_err(map_pdf_oxide_error)?;
+
+    if let Some(pw) = password {
+        let authenticated = doc
+            .authenticate(pw.as_bytes())
+            .map_err(map_pdf_oxide_error)?;
+        if !authenticated {
+            return Err(Error::WrongPassword);
+        }
+    } else if doc.is_encrypted() && !doc.is_authenticated() {
+        return Err(Error::WrongPassword);
+    }
+
+    let page_count_usize = doc.page_count().map_err(map_pdf_oxide_error)?;
+    let page_count = u32::try_from(page_count_usize).map_err(|_| Error::Backend {
+        converter: CONVERTER_NAME.to_owned(),
+        message: "PDF page count exceeds u32::MAX".to_owned(),
+    })?;
+
+    let page_numbers: Vec<u32> = match requested_pages {
+        Some(pages) => pages,
+        None => (1..=page_count).collect(),
+    };
+
+    // Disable pdf_oxide's own Markdown image embedding so `to_markdown` never emits
+    // base64 data URIs or file paths that could diverge from docler's image IDs.
+    let options = ConversionOptions {
+        include_images: false,
+        ..ConversionOptions::default()
+    };
+
+    let mut pages = Vec::with_capacity(page_numbers.len());
+    let mut images = Vec::new();
+    let mut next_image_idx: usize = 0;
+
+    for page_num in page_numbers {
+        let page_index = page_num
+            .checked_sub(1)
+            .and_then(|idx| usize::try_from(idx).ok())
+            .filter(|&idx| idx < page_count_usize)
+            .ok_or_else(|| Error::InvalidPageSelection {
+                requested: page_num.to_string(),
+                page_count: Some(page_count),
+            })?;
+
+        let mut markdown = doc
+            .to_markdown(page_index, &options)
+            .map_err(map_pdf_oxide_error)?;
+
+        if extract_images {
+            match doc.extract_images(page_index) {
+                Ok(page_images) => {
+                    let mut refs = Vec::new();
+                    for pdf_img in page_images {
+                        if let Some((mime_type, img_data)) = encode_pdf_image(&pdf_img) {
+                            let id = format!("img-{next_image_idx}");
+                            next_image_idx += 1;
+
+                            let image = Image {
+                                id,
+                                page: Some(page_num),
+                                mime_type: mime_type.to_owned(),
+                                data: img_data,
+                                description: None,
+                            };
+                            refs.push(create_image_reference(&image.id, &image.filename()));
+                            images.push(image);
+                        }
+                    }
+
+                    if !refs.is_empty() {
+                        let trimmed = markdown.trim_end();
+                        if trimmed.is_empty() {
+                            markdown = refs.join("\n\n");
+                        } else {
+                            let mut combined = String::with_capacity(
+                                trimmed.len() + 2 + refs.len().saturating_mul(24),
+                            );
+                            combined.push_str(trimmed);
+                            combined.push_str("\n\n");
+                            combined.push_str(&refs.join("\n\n"));
+                            markdown = combined;
+                        }
+                    }
+                }
+                Err(pdf_oxide::Error::EncryptedPdf) => return Err(Error::WrongPassword),
+                Err(err) => {
+                    tracing::warn!(
+                        page = page_num,
+                        error = %err,
+                        "pdf_oxide failed to extract images from page"
+                    );
+                }
+            }
+        }
+
+        pages.push(RawPage::new(page_num, markdown));
+    }
+
+    Ok(RawDocument {
+        pages,
+        images,
+        page_count: Some(page_count),
+        ..RawDocument::default()
+    })
+}
+
+fn encode_pdf_image(img: &PdfImage) -> Option<(&'static str, Bytes)> {
+    if img.data().is_empty() {
+        return None;
+    }
+
+    match img.data() {
+        // Non-CMYK JPEGs can be passed through directly without lossy re-encoding.
+        // 4-component (CMYK) JPEGs go through `to_png_bytes()` so pdf_oxide applies
+        // Adobe APP14 / ICC CMYK->RGB conversion.
+        ImageData::Jpeg(bytes) if img.color_space().components() != 4 => {
+            Some(("image/jpeg", Bytes::copy_from_slice(bytes)))
+        }
+        ImageData::Jpeg(_) | ImageData::Raw { .. } => match img.to_png_bytes() {
+            Ok(png) if !png.is_empty() => Some(("image/png", Bytes::from(png))),
+            Ok(_) => None,
+            Err(err) => {
+                tracing::warn!(
+                    error = %err,
+                    "pdf_oxide failed to encode extracted image as PNG"
+                );
+                None
+            }
+        },
+    }
+}
+
+fn map_pdf_oxide_error(err: pdf_oxide::Error) -> Error {
+    match err {
+        pdf_oxide::Error::EncryptedPdf => Error::WrongPassword,
+        other => Error::Backend {
+            converter: CONVERTER_NAME.to_owned(),
+            message: other.to_string(),
+        },
+    }
+}

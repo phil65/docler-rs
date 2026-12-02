@@ -1,0 +1,600 @@
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::path::Path;
+
+use async_trait::async_trait;
+use bytes::Bytes;
+use chrono::{DateTime, Utc};
+use undoc::render::{
+    RenderOptions as UndocRenderOptions, SectionMarkerStyle, render_section_to_string,
+};
+use undoc::{
+    Block, Document as UndocDocument, FormatType, Paragraph, Resource, ResourceRole, Section, Table,
+};
+
+use crate::converter::{
+    Capabilities, Converter, Numbering, Request, Selection, Source, detect_mime_type,
+    strip_mime_params,
+};
+use crate::error::{Error, Result};
+use crate::model::{Image, PageUnit, RawDocument, RawPage};
+
+const CONVERTER_NAME: &str = "undoc";
+
+const DOCX_MIME: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const DOC_MIME: &str = "application/msword";
+const XLSX_MIME: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const XLS_MIME: &str = "application/vnd.ms-excel";
+const PPTX_MIME: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+const PPT_MIME: &str = "application/vnd.ms-powerpoint";
+
+const SUPPORTED_MIMES: [&str; 6] = [
+    DOCX_MIME, DOC_MIME, XLSX_MIME, XLS_MIME, PPTX_MIME, PPT_MIME,
+];
+
+/// Local pure-Rust Microsoft Office converter backed by [`undoc`].
+///
+/// Supports `.docx`, `.doc`, `.xlsx`, `.xls`, `.pptx`, and `.ppt`:
+/// - Slides (`.pptx`, `.ppt`) and worksheets (`.xlsx`, `.xls`) map 1-to-1 to `undoc::Document::sections`.
+/// - Word documents (`.docx`, `.doc`) split at explicit [`Block::PageBreak`] boundaries.
+#[derive(Debug, Clone, Default)]
+pub struct Undoc;
+
+impl Undoc {
+    /// Create a new [`Undoc`] converter.
+    #[must_use]
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+fn page_unit_for_mime(mime_type: &str) -> Option<PageUnit> {
+    let normalized = strip_mime_params(mime_type).to_ascii_lowercase();
+    match normalized.as_str() {
+        DOCX_MIME | DOC_MIME => Some(PageUnit::ExplicitBreak),
+        XLSX_MIME | XLS_MIME => Some(PageUnit::Sheet),
+        PPTX_MIME | PPT_MIME => Some(PageUnit::Slide),
+        _ => None,
+    }
+}
+
+#[async_trait]
+impl Converter for Undoc {
+    fn name(&self) -> Cow<'_, str> {
+        Cow::Borrowed(CONVERTER_NAME)
+    }
+
+    fn mime_types(&self) -> Vec<Cow<'_, str>> {
+        SUPPORTED_MIMES.into_iter().map(Cow::Borrowed).collect()
+    }
+
+    fn capabilities(&self, mime_type: &str) -> Option<Capabilities> {
+        let unit = page_unit_for_mime(mime_type)?;
+        Some(Capabilities {
+            unit,
+            page_selection: Selection::None,
+            numbering: Numbering::Source,
+            password: false,
+            images: true,
+            remote: false,
+            price_per_page_usd: None,
+        })
+    }
+
+    async fn convert_raw(&self, src: &Source, req: &Request) -> Result<RawDocument> {
+        let data = src.data.clone();
+        let include_images = req.images;
+
+        tokio::task::spawn_blocking(move || convert_bytes_sync(&data, include_images))
+            .await
+            .map_err(|e| Error::Backend {
+                converter: CONVERTER_NAME.to_owned(),
+                message: format!("undoc conversion task panicked: {e}"),
+            })?
+    }
+}
+
+fn convert_bytes_sync(data: &[u8], include_images: bool) -> Result<RawDocument> {
+    let doc = undoc::parse_bytes(data).map_err(|e| Error::Backend {
+        converter: CONVERTER_NAME.to_owned(),
+        message: e.to_string(),
+    })?;
+    convert_document(doc, include_images)
+}
+
+struct PageSection {
+    number: u32,
+    label: Option<String>,
+    section: Section,
+}
+
+fn convert_document(doc: UndocDocument, include_images: bool) -> Result<RawDocument> {
+    let format = doc.format;
+    let metadata = doc.metadata;
+    let resources = doc.resources;
+
+    let mut page_sections = match format {
+        FormatType::Pptx | FormatType::Ppt | FormatType::Xlsx | FormatType::Xls => {
+            sections_as_pages(doc.sections)?
+        }
+        FormatType::Docx | FormatType::Doc => split_word_sections(doc.sections)?,
+    };
+
+    // Map each undoc resource ID to the 1-based page numbers where it is referenced.
+    let mut resource_pages: HashMap<String, Vec<u32>> = HashMap::new();
+    for ps in &page_sections {
+        collect_section_image_refs(&ps.section, ps.number, &mut resource_pages);
+    }
+
+    let mut images = Vec::new();
+    let mut resource_map: HashMap<String, String> = HashMap::new();
+
+    if include_images {
+        for (res_id, resource) in resources {
+            let is_referenced = resource_pages.contains_key(&res_id);
+            let should_extract =
+                (resource.is_image() && resource.role == ResourceRole::Primary) || is_referenced;
+            if !should_extract {
+                continue;
+            }
+
+            let id = format!("img-{}", images.len());
+            let mime_type = resolve_resource_mime(&resource);
+            // Set `page` only when every reference to this resource lives on the same page;
+            // a resource shared across multiple slides/pages must remain page-agnostic so
+            // page-selection filtering never drops an image still referenced by a kept page.
+            let page = resource_pages.get(&res_id).and_then(|pages| {
+                let first = *pages.first()?;
+                pages.iter().all(|&p| p == first).then_some(first)
+            });
+            let description = non_empty(resource.alt_text);
+
+            let img = Image {
+                id,
+                page,
+                mime_type,
+                data: Bytes::from(resource.data),
+                description,
+            };
+            resource_map.insert(res_id, img.filename());
+            images.push(img);
+        }
+    }
+
+    let render_opts = UndocRenderOptions::default()
+        .with_images(include_images)
+        .with_section_markers(SectionMarkerStyle::None);
+
+    let mut pages = Vec::with_capacity(page_sections.len());
+    for ps in &mut page_sections {
+        if include_images {
+            // Never leave dangling internal image refs if the document references a missing
+            // resource ID that was absent from `doc.resources`.
+            strip_unresolved_images(&mut ps.section, &resource_map);
+        }
+
+        // Pass `section_index = 0` so `render_section_to_string` renders each page standalone
+        // without prepending `\n---\n\n` separators before subsequent slide/sheet headings.
+        let markdown =
+            render_section_to_string(&ps.section, 0, format, &render_opts, &resource_map)
+                .trim()
+                .to_owned();
+
+        let mut page = RawPage::new(ps.number, markdown);
+        page.label = ps.label.take();
+        pages.push(page);
+    }
+
+    let page_count = u32::try_from(pages.len()).ok();
+    Ok(RawDocument {
+        pages,
+        images,
+        title: non_empty(metadata.title),
+        author: non_empty(metadata.author),
+        created: parse_rfc3339(metadata.created.as_deref()),
+        modified: parse_rfc3339(metadata.modified.as_deref()),
+        page_count,
+        ..RawDocument::default()
+    })
+}
+
+fn sections_as_pages(sections: Vec<Section>) -> Result<Vec<PageSection>> {
+    let mut out = Vec::with_capacity(sections.len());
+    for (idx, section) in sections.into_iter().enumerate() {
+        let number = u32::try_from(idx + 1).map_err(|_| Error::Backend {
+            converter: CONVERTER_NAME.to_owned(),
+            message: "section count overflow".to_owned(),
+        })?;
+        let label = non_empty(section.name.clone());
+        out.push(PageSection {
+            number,
+            label,
+            section,
+        });
+    }
+    Ok(out)
+}
+
+fn flush_word_page(out: &mut Vec<PageSection>, current_blocks: &mut Vec<Block>) -> Result<()> {
+    let number = u32::try_from(out.len() + 1).map_err(|_| Error::Backend {
+        converter: CONVERTER_NAME.to_owned(),
+        message: "page count overflow".to_owned(),
+    })?;
+    out.push(PageSection {
+        number,
+        label: None,
+        section: Section {
+            index: 0,
+            name: None,
+            content: std::mem::take(current_blocks),
+            header: None,
+            footer: None,
+            notes: None,
+            background_image: None,
+        },
+    });
+    Ok(())
+}
+
+fn split_word_sections(sections: Vec<Section>) -> Result<Vec<PageSection>> {
+    let had_sections = !sections.is_empty();
+    let mut out = Vec::new();
+    let mut current_blocks: Vec<Block> = Vec::new();
+    let mut current_notes: Vec<Paragraph> = Vec::new();
+
+    for (sec_idx, section) in sections.into_iter().enumerate() {
+        if sec_idx > 0 && !current_blocks.is_empty() {
+            current_blocks.push(Block::SectionBreak);
+        }
+
+        for block in section.content {
+            match block {
+                Block::PageBreak => {
+                    flush_word_page(&mut out, &mut current_blocks)?;
+                }
+                Block::Paragraph(mut para) if para.runs.iter().any(|r| r.page_break) => {
+                    let runs = std::mem::take(&mut para.runs);
+                    let mut images = Some(std::mem::take(&mut para.images));
+                    let mut chunk_runs = Vec::new();
+                    for mut run in runs {
+                        let breaks = std::mem::take(&mut run.page_break);
+                        if !run.text.is_empty() {
+                            chunk_runs.push(run);
+                        }
+                        if breaks {
+                            if !chunk_runs.is_empty()
+                                || images.as_ref().is_some_and(|i| !i.is_empty())
+                            {
+                                let mut part = para.clone();
+                                part.runs = std::mem::take(&mut chunk_runs);
+                                part.images = images.take().unwrap_or_default();
+                                current_blocks.push(Block::Paragraph(part));
+                            }
+                            flush_word_page(&mut out, &mut current_blocks)?;
+                        }
+                    }
+                    if !chunk_runs.is_empty() || images.as_ref().is_some_and(|i| !i.is_empty()) {
+                        para.runs = chunk_runs;
+                        para.images = images.take().unwrap_or_default();
+                        current_blocks.push(Block::Paragraph(para));
+                    }
+                }
+                other => {
+                    current_blocks.push(other);
+                }
+            }
+        }
+
+        if let Some(notes) = section.notes {
+            current_notes.extend(notes);
+        }
+    }
+
+    if had_sections || !out.is_empty() || !current_blocks.is_empty() || !current_notes.is_empty() {
+        let number = u32::try_from(out.len() + 1).map_err(|_| Error::Backend {
+            converter: CONVERTER_NAME.to_owned(),
+            message: "page count overflow".to_owned(),
+        })?;
+        out.push(PageSection {
+            number,
+            label: None,
+            section: Section {
+                index: 0,
+                name: None,
+                content: current_blocks,
+                header: None,
+                footer: None,
+                notes: (!current_notes.is_empty()).then_some(current_notes),
+                background_image: None,
+            },
+        });
+    }
+
+    Ok(out)
+}
+
+fn collect_section_image_refs(
+    section: &Section,
+    page_number: u32,
+    out: &mut HashMap<String, Vec<u32>>,
+) {
+    for block in &section.content {
+        match block {
+            Block::Image { resource_id, .. } => {
+                out.entry(resource_id.clone())
+                    .or_default()
+                    .push(page_number);
+            }
+            Block::Paragraph(para) => collect_paragraph_image_refs(para, page_number, out),
+            Block::Table(table) => collect_table_image_refs(table, page_number, out),
+            Block::Note { content, .. } => {
+                for para in content {
+                    collect_paragraph_image_refs(para, page_number, out);
+                }
+            }
+            Block::PageBreak | Block::SectionBreak => {}
+        }
+    }
+    if let Some(notes) = &section.notes {
+        for para in notes {
+            collect_paragraph_image_refs(para, page_number, out);
+        }
+    }
+}
+
+fn collect_paragraph_image_refs(
+    para: &Paragraph,
+    page_number: u32,
+    out: &mut HashMap<String, Vec<u32>>,
+) {
+    for img in &para.images {
+        out.entry(img.resource_id.clone())
+            .or_default()
+            .push(page_number);
+    }
+}
+
+fn collect_table_image_refs(table: &Table, page_number: u32, out: &mut HashMap<String, Vec<u32>>) {
+    for row in &table.rows {
+        for cell in &row.cells {
+            for para in &cell.content {
+                collect_paragraph_image_refs(para, page_number, out);
+            }
+            for nested in &cell.nested_tables {
+                collect_table_image_refs(nested, page_number, out);
+            }
+        }
+    }
+}
+
+fn strip_unresolved_images(section: &mut Section, resource_map: &HashMap<String, String>) {
+    section.content.retain_mut(|block| match block {
+        Block::Image { resource_id, .. } => resource_map.contains_key(resource_id),
+        Block::Paragraph(para) => {
+            para.images
+                .retain(|img| resource_map.contains_key(&img.resource_id));
+            true
+        }
+        Block::Table(table) => {
+            strip_table_unresolved_images(table, resource_map);
+            true
+        }
+        Block::Note { content, .. } => {
+            for para in content {
+                para.images
+                    .retain(|img| resource_map.contains_key(&img.resource_id));
+            }
+            true
+        }
+        Block::PageBreak | Block::SectionBreak => true,
+    });
+    if let Some(notes) = &mut section.notes {
+        for para in notes {
+            para.images
+                .retain(|img| resource_map.contains_key(&img.resource_id));
+        }
+    }
+}
+
+fn strip_table_unresolved_images(table: &mut Table, resource_map: &HashMap<String, String>) {
+    for row in &mut table.rows {
+        for cell in &mut row.cells {
+            for para in &mut cell.content {
+                para.images
+                    .retain(|img| resource_map.contains_key(&img.resource_id));
+            }
+            for nested in &mut cell.nested_tables {
+                strip_table_unresolved_images(nested, resource_map);
+            }
+        }
+    }
+}
+
+fn resolve_resource_mime(resource: &Resource) -> String {
+    if let Some(mime) = resource.mime_type.as_deref() {
+        let normalized = strip_mime_params(mime).to_ascii_lowercase();
+        if !normalized.is_empty() {
+            return normalized;
+        }
+    }
+    if let Some(filename) = resource.filename.as_deref()
+        && let Some(mime) = Resource::mime_from_filename(filename)
+    {
+        return mime.to_ascii_lowercase();
+    }
+    detect_mime_type(&resource.data, resource.filename.as_deref().map(Path::new))
+}
+
+fn non_empty(value: Option<String>) -> Option<String> {
+    value.filter(|s| !s.trim().is_empty())
+}
+
+fn parse_rfc3339(value: Option<&str>) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(value?)
+        .ok()
+        .map(|dt| dt.with_timezone(&Utc))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::markdown::extract_internal_image_targets;
+    use undoc::model::InlineImage;
+
+    #[test]
+    fn capabilities_cover_all_office_mime_types() {
+        let conv = Undoc::new();
+        assert_eq!(conv.name(), "undoc");
+        assert_eq!(conv.mime_types().len(), 6);
+
+        let expected = [
+            (DOCX_MIME, PageUnit::ExplicitBreak),
+            (DOC_MIME, PageUnit::ExplicitBreak),
+            (XLSX_MIME, PageUnit::Sheet),
+            (XLS_MIME, PageUnit::Sheet),
+            (PPTX_MIME, PageUnit::Slide),
+            (PPT_MIME, PageUnit::Slide),
+        ];
+
+        for (mime, unit) in expected {
+            let caps = conv.capabilities(mime).expect("supported MIME type");
+            assert_eq!(caps.unit, unit);
+            assert_eq!(caps.page_selection, Selection::None);
+            assert_eq!(caps.numbering, Numbering::Source);
+            assert!(!caps.password);
+            assert!(caps.images);
+            assert!(!caps.remote);
+            assert_eq!(caps.price_per_page_usd, None);
+        }
+
+        assert!(conv.capabilities("application/pdf").is_none());
+    }
+
+    #[test]
+    fn docx_splits_at_explicit_page_breaks() {
+        let mut doc = UndocDocument::new();
+        doc.format = FormatType::Docx;
+        doc.metadata.title = Some("Spec".to_owned());
+        doc.metadata.author = Some("Alice".to_owned());
+
+        let mut sec = Section::new(0);
+        sec.add_paragraph(Paragraph::with_text("Page one"));
+        sec.add_block(Block::PageBreak);
+        sec.add_paragraph(Paragraph::with_text("Page two"));
+        sec.add_block(Block::PageBreak);
+        sec.add_paragraph(Paragraph::with_text("Page three"));
+        doc.add_section(sec);
+
+        let raw = convert_document(doc, true).unwrap();
+        assert_eq!(raw.page_count, Some(3));
+        assert_eq!(raw.title.as_deref(), Some("Spec"));
+        assert_eq!(raw.author.as_deref(), Some("Alice"));
+        assert_eq!(raw.pages.len(), 3);
+        assert_eq!(raw.pages[0].number, 1);
+        assert_eq!(raw.pages[0].markdown, "Page one");
+        assert_eq!(raw.pages[1].number, 2);
+        assert_eq!(raw.pages[1].markdown, "Page two");
+        assert_eq!(raw.pages[2].number, 3);
+        assert_eq!(raw.pages[2].markdown, "Page three");
+    }
+
+    #[test]
+    fn slides_preserve_section_labels_and_rewrite_image_refs() {
+        let mut doc = UndocDocument::new();
+        doc.format = FormatType::Pptx;
+        doc.add_resource(
+            "rId1",
+            Resource::image(vec![0x89, b'P', b'N', b'G'], Some("chart.png".to_owned())),
+        );
+        doc.add_resource(
+            "rId2",
+            Resource::image(vec![0xFF, 0xD8, 0xFF], Some("logo.jpg".to_owned())),
+        );
+
+        let mut s1 = Section::with_name(0, "Intro");
+        s1.add_block(Block::Image {
+            resource_id: "rId1".to_owned(),
+            alt_text: Some("Chart".to_owned()),
+            width: None,
+            height: None,
+        });
+        let mut p1 = Paragraph::with_text("Welcome");
+        p1.images.push(InlineImage {
+            resource_id: "rId2".to_owned(),
+            alt_text: Some("Logo".to_owned()),
+            width: None,
+            height: None,
+        });
+        s1.add_paragraph(p1);
+        doc.add_section(s1);
+
+        let mut s2 = Section::with_name(1, "Summary");
+        let mut p2 = Paragraph::with_text("Done");
+        p2.images.push(InlineImage {
+            resource_id: "rId2".to_owned(),
+            alt_text: Some("Logo".to_owned()),
+            width: None,
+            height: None,
+        });
+        // Missing resource ID must be stripped rather than leaving a dangling reference
+        p2.images.push(InlineImage {
+            resource_id: "rIdMissing".to_owned(),
+            alt_text: Some("Broken".to_owned()),
+            width: None,
+            height: None,
+        });
+        s2.add_paragraph(p2);
+        doc.add_section(s2);
+
+        let raw = convert_document(doc, true).unwrap();
+        assert_eq!(raw.page_count, Some(2));
+        assert_eq!(raw.pages.len(), 2);
+        assert_eq!(raw.pages[0].number, 1);
+        assert_eq!(raw.pages[0].label.as_deref(), Some("Intro"));
+        assert_eq!(raw.pages[1].number, 2);
+        assert_eq!(raw.pages[1].label.as_deref(), Some("Summary"));
+        assert!(!raw.pages[1].markdown.starts_with("---"));
+
+        assert_eq!(raw.images.len(), 2);
+        assert_eq!(raw.images[0].id, "img-0");
+        assert_eq!(raw.images[0].filename(), "img-0.png");
+        assert_eq!(raw.images[0].page, Some(1));
+        assert_eq!(raw.images[1].id, "img-1");
+        assert_eq!(raw.images[1].filename(), "img-1.jpg");
+        // Shared across slides 1 and 2 -> page-agnostic
+        assert_eq!(raw.images[1].page, None);
+
+        assert_eq!(
+            extract_internal_image_targets(&raw.pages[0].markdown),
+            vec!["img-0.png", "img-1.jpg"]
+        );
+        assert_eq!(
+            extract_internal_image_targets(&raw.pages[1].markdown),
+            vec!["img-1.jpg"]
+        );
+    }
+
+    #[test]
+    fn images_disabled_omits_images_and_markdown_refs() {
+        let mut doc = UndocDocument::new();
+        doc.format = FormatType::Docx;
+        doc.add_resource(
+            "rId1",
+            Resource::image(vec![1, 2, 3], Some("pic.png".to_owned())),
+        );
+        let mut sec = Section::new(0);
+        sec.add_paragraph(Paragraph::with_text("Body"));
+        sec.add_block(Block::Image {
+            resource_id: "rId1".to_owned(),
+            alt_text: Some("Pic".to_owned()),
+            width: None,
+            height: None,
+        });
+        doc.add_section(sec);
+
+        let raw = convert_document(doc, false).unwrap();
+        assert!(raw.images.is_empty());
+        assert!(extract_internal_image_targets(&raw.pages[0].markdown).is_empty());
+        assert_eq!(raw.pages[0].markdown, "Body");
+    }
+}
