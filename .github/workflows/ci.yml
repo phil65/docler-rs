@@ -51,6 +51,8 @@ jobs:
           - "--no-default-features --features datalab"
           - "--no-default-features --features upstage"
           - "--no-default-features --features llamaparse"
+          - "--no-default-features --features hybrid"
+          - "--no-default-features --features config"
           - "--all-features"
     steps:
       - name: Checkout repository

@@ -11,7 +11,7 @@ keywords = ["document", "pdf", "markdown", "ocr", "conversion"]
 categories = ["text-processing", "parsing"]
 
 [features]
-default = ["unpdf", "undoc"]
+default = ["unpdf", "undoc", "config"]
 unpdf = ["dep:unpdf"]
 pdf-oxide = ["dep:pdf_oxide"]
 pdf-inspector = ["dep:pdf-inspector"]
@@ -23,9 +23,11 @@ docling-serve = ["remote-http"]
 mistral = ["remote-http"]
 azure = ["remote-http"]
 llamaparse = ["remote-http"]
+hybrid = ["pdf-inspector"]
+config = ["dep:schemars"]
 local = ["unpdf", "pdf-oxide", "pdf-inspector", "undoc"]
 remote = ["datalab", "upstage", "docling-serve", "mistral", "azure", "llamaparse"]
-all = ["local", "remote"]
+all = ["local", "remote", "hybrid", "config"]
 
 [dependencies]
 async-trait.workspace = true
@@ -40,6 +42,7 @@ pdf-inspector = { workspace = true, optional = true }
 pdf_oxide = { workspace = true, optional = true }
 pulldown-cmark.workspace = true
 reqwest = { workspace = true, optional = true }
+schemars = { workspace = true, optional = true }
 secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true

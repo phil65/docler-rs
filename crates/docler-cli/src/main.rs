@@ -1,9 +1,13 @@
-use std::path::PathBuf;
+use std::borrow::Cow;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use docler::{
-    Converter, ExportOptions, MarkerStyle, OcrClassifier, PdfOxide, RenderOptions, Request, Source,
-    Undoc, Unpdf, convert, pdf,
+    AzureDocIntelligence, Converter, ConverterConfig, DataLab, DoclingServe, Document,
+    ExportOptions, LlamaParse, MarkerStyle, Mistral, OcrClassifier, PdfOxide, RenderOptions,
+    Request, Source, Undoc, Unpdf, Upstage, convert, pdf,
 };
 
 #[derive(Parser)]
@@ -20,6 +24,37 @@ enum MarkerArg {
     None,
 }
 
+#[derive(Args)]
+struct ConvertArgs {
+    /// One or more input document paths.
+    #[arg(required = true)]
+    paths: Vec<PathBuf>,
+    /// Converter short name or path to a JSON `ConverterConfig` file.
+    #[arg(short = 'c', long = "converter", default_value = "unpdf")]
+    converter: String,
+    /// 1-based page selection (e.g. `1-3,5,8-`).
+    #[arg(long)]
+    pages: Option<String>,
+    /// PDF password.
+    #[arg(long)]
+    password: Option<String>,
+    /// Skip image extraction.
+    #[arg(long)]
+    no_images: bool,
+    /// Write output to a file instead of stdout.
+    #[arg(short = 'o', long)]
+    output: Option<PathBuf>,
+    /// Export `document.md` and extracted images to a directory.
+    #[arg(long, conflicts_with = "output")]
+    export_dir: Option<PathBuf>,
+    /// Page marker style in rendered Markdown.
+    #[arg(long, value_enum, default_value_t = MarkerArg::Docler)]
+    markers: MarkerArg,
+    /// Output full `Document` JSON instead of Markdown.
+    #[arg(long)]
+    json: bool,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Inspect a file's MIME type and (for PDFs) page count, encryption, and per-page OCR status.
@@ -28,43 +63,48 @@ enum Command {
         #[arg(long)]
         password: Option<String>,
     },
-    /// Convert a document to Markdown (or JSON).
-    Convert {
-        path: PathBuf,
-        /// Converter name (`unpdf`, `pdf_oxide`, `undoc`).
-        #[arg(short = 'c', long = "converter", default_value = "unpdf")]
-        converter: String,
-        /// 1-based page selection (e.g. `1-3,5,8-`).
-        #[arg(long)]
-        pages: Option<String>,
-        /// PDF password.
-        #[arg(long)]
-        password: Option<String>,
-        /// Skip image extraction.
-        #[arg(long)]
-        no_images: bool,
-        /// Write Markdown output to a file instead of stdout.
-        #[arg(short = 'o', long)]
-        output: Option<PathBuf>,
-        /// Export `document.md` and extracted images to a directory.
-        #[arg(long, conflicts_with = "output")]
-        export_dir: Option<PathBuf>,
-        /// Page marker style in rendered Markdown.
-        #[arg(long, value_enum, default_value_t = MarkerArg::Docler)]
-        markers: MarkerArg,
-        /// Output full `Document` JSON instead of Markdown.
-        #[arg(long)]
-        json: bool,
-    },
+    /// Convert one or more documents to Markdown (or JSON).
+    Convert(ConvertArgs),
+    /// List compiled-in converters, their capabilities, and supported MIME types.
+    Converters,
+    /// Print the JSON Schema for `ConverterConfig`.
+    Schema,
 }
 
-fn build_converter(name: &str) -> Result<Box<dyn Converter>, String> {
-    match name {
-        "unpdf" => Ok(Box::new(Unpdf)),
-        "pdf_oxide" | "pdf-oxide" => Ok(Box::new(PdfOxide)),
-        "undoc" => Ok(Box::new(Undoc)),
+fn resolve_converter(spec: &str) -> Result<Arc<dyn Converter>, String> {
+    if spec.ends_with(".json") || Path::new(spec).is_file() {
+        let raw = std::fs::read_to_string(spec)
+            .map_err(|e| format!("failed to read config `{spec}`: {e}"))?;
+        let cfg: ConverterConfig = serde_json::from_str(&raw)
+            .map_err(|e| format!("failed to parse config `{spec}`: {e}"))?;
+        return cfg
+            .build()
+            .map_err(|e| format!("failed to build converter from `{spec}`: {e}"));
+    }
+
+    match spec {
+        "unpdf" => Ok(Arc::new(Unpdf)),
+        "pdf_oxide" | "pdf-oxide" => Ok(Arc::new(PdfOxide)),
+        "undoc" => Ok(Arc::new(Undoc)),
+        "mistral" => Mistral::from_env()
+            .map(|c| Arc::new(c) as Arc<dyn Converter>)
+            .map_err(|e| e.to_string()),
+        "azure" => AzureDocIntelligence::from_env()
+            .map(|c| Arc::new(c) as Arc<dyn Converter>)
+            .map_err(|e| e.to_string()),
+        "docling_serve" | "docling-serve" => Ok(Arc::new(DoclingServe::default())),
+        "datalab" => DataLab::from_env()
+            .map(|c| Arc::new(c) as Arc<dyn Converter>)
+            .map_err(|e| e.to_string()),
+        "upstage" => Upstage::from_env()
+            .map(|c| Arc::new(c) as Arc<dyn Converter>)
+            .map_err(|e| e.to_string()),
+        "llamaparse" => LlamaParse::from_env()
+            .map(|c| Arc::new(c) as Arc<dyn Converter>)
+            .map_err(|e| e.to_string()),
         other => Err(format!(
-            "unknown converter `{other}` (available: unpdf, pdf_oxide, undoc)"
+            "unknown converter `{other}` (available: unpdf, pdf_oxide, undoc, mistral, azure, \
+             docling_serve, datalab, upstage, llamaparse; or a JSON config file)"
         )),
     }
 }
@@ -80,103 +120,251 @@ async fn main() {
 
 async fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
-        Command::Info { path, password } => {
-            let src = Source::from_path(&path).map_err(|e| e.to_string())?;
-            println!("MIME: {}", src.mime_type);
-            println!("Size: {} bytes", src.data.len());
-            if src.mime_type == "application/pdf" {
-                let info =
-                    pdf::inspect_pdf(&src.data, password.as_deref()).map_err(|e| e.to_string())?;
-                println!("Pages: {}", info.page_count);
-                println!("Encrypted: {}", info.is_encrypted);
-                if let Some(title) = info.title {
-                    println!("Title: {title}");
-                }
-                if let Some(author) = info.author {
-                    println!("Author: {author}");
-                }
-
-                let pdf_bytes = if info.is_encrypted {
-                    pdf::decrypt_pdf(&src.data, password.as_deref()).map_err(|e| e.to_string())?
-                } else {
-                    src.data
-                };
-                let classifier = OcrClassifier::new();
-                let pages = classifier
-                    .classify(pdf_bytes, None)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                let ocr_pages: Vec<String> = pages
-                    .iter()
-                    .filter(|p| p.needs_ocr)
-                    .map(|p| match &p.ocr_reason {
-                        Some(reason) => format!("{} ({reason})", p.page),
-                        None => p.page.to_string(),
-                    })
-                    .collect();
-                if ocr_pages.is_empty() {
-                    println!("Needs OCR: none");
-                } else {
-                    println!("Needs OCR: {}", ocr_pages.join(", "));
-                }
-            }
+        Command::Info { path, password } => run_info(&path, password.as_deref()).await,
+        Command::Convert(args) => run_convert(args).await,
+        Command::Converters => {
+            run_converters();
             Ok(())
         }
-        Command::Convert {
-            path,
-            converter,
-            pages,
-            password,
-            no_images,
-            output,
-            export_dir,
-            markers,
-            json,
-        } => {
-            let conv = build_converter(&converter)?;
-            let src = Source::from_path(&path).map_err(|e| e.to_string())?;
-            let mut req = match pages {
-                Some(spec) => Request::pages(&spec).map_err(|e| e.to_string())?,
-                None => Request::default(),
-            };
-            if let Some(pw) = password {
-                req = req.with_password(pw);
-            }
-            if no_images {
-                req = req.with_images(false);
-            }
+        Command::Schema => run_schema(),
+    }
+}
 
-            let doc = convert(conv.as_ref(), src, &req)
-                .await
-                .map_err(|e| e.to_string())?;
+async fn run_info(path: &Path, password: Option<&str>) -> Result<(), String> {
+    let src = Source::from_path(path).map_err(|e| e.to_string())?;
+    println!("MIME: {}", src.mime_type);
+    println!("Size: {} bytes", src.data.len());
+    if src.mime_type == "application/pdf" {
+        let info = pdf::inspect_pdf(&src.data, password).map_err(|e| e.to_string())?;
+        println!("Pages: {}", info.page_count);
+        println!("Encrypted: {}", info.is_encrypted);
+        if let Some(title) = info.title {
+            println!("Title: {title}");
+        }
+        if let Some(author) = info.author {
+            println!("Author: {author}");
+        }
 
-            let marker_style = match markers {
-                MarkerArg::Docler => MarkerStyle::Docler,
-                MarkerArg::Comment => MarkerStyle::Comment,
-                MarkerArg::None => MarkerStyle::None,
-            };
-            let render_opts = RenderOptions {
-                markers: marker_style,
-                ..RenderOptions::default()
-            };
-
-            if let Some(dir) = export_dir {
-                let export_opts = ExportOptions {
-                    render: render_opts,
-                    ..ExportOptions::default()
-                };
-                doc.export_dir(&dir, &export_opts)
-                    .map_err(|e| e.to_string())?;
-            } else if json {
-                let text = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
-                write_output(output, &text)?;
-            } else {
-                let md = doc.markdown(&render_opts);
-                write_output(output, &md)?;
-            }
-            Ok(())
+        let pdf_bytes = if info.is_encrypted {
+            pdf::decrypt_pdf(&src.data, password).map_err(|e| e.to_string())?
+        } else {
+            src.data
+        };
+        let classifier = OcrClassifier::new();
+        let pages = classifier
+            .classify(pdf_bytes, None)
+            .await
+            .map_err(|e| e.to_string())?;
+        let ocr_pages: Vec<String> = pages
+            .iter()
+            .filter(|p| p.needs_ocr)
+            .map(|p| match &p.ocr_reason {
+                Some(reason) => format!("{} ({reason})", p.page),
+                None => p.page.to_string(),
+            })
+            .collect();
+        if ocr_pages.is_empty() {
+            println!("Needs OCR: none");
+        } else {
+            println!("Needs OCR: {}", ocr_pages.join(", "));
         }
     }
+    Ok(())
+}
+
+async fn run_convert(args: ConvertArgs) -> Result<(), String> {
+    let conv = resolve_converter(&args.converter)?;
+    let mut req = match args.pages {
+        Some(spec) => Request::pages(&spec).map_err(|e| e.to_string())?,
+        None => Request::default(),
+    };
+    if let Some(pw) = args.password {
+        req = req.with_password(pw);
+    }
+    if args.no_images {
+        req = req.with_images(false);
+    }
+
+    let mut docs: Vec<(&Path, Document)> = Vec::with_capacity(args.paths.len());
+    for path in &args.paths {
+        let src = Source::from_path(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let doc = convert(conv.as_ref(), src, &req)
+            .await
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        docs.push((path.as_path(), doc));
+    }
+
+    let marker_style = match args.markers {
+        MarkerArg::Docler => MarkerStyle::Docler,
+        MarkerArg::Comment => MarkerStyle::Comment,
+        MarkerArg::None => MarkerStyle::None,
+    };
+    let render_opts = RenderOptions {
+        markers: marker_style,
+        ..RenderOptions::default()
+    };
+
+    if let Some(dir) = args.export_dir {
+        let export_opts = ExportOptions {
+            render: render_opts,
+            ..ExportOptions::default()
+        };
+        if docs.len() == 1 {
+            docs[0]
+                .1
+                .export_dir(&dir, &export_opts)
+                .map_err(|e| e.to_string())?;
+        } else {
+            let mut used = HashSet::with_capacity(docs.len());
+            for (path, doc) in &docs {
+                let subdir = dir.join(unique_subdir_name(path, &mut used));
+                doc.export_dir(&subdir, &export_opts)
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+        }
+    } else if args.json {
+        let text = if docs.len() == 1 {
+            serde_json::to_string_pretty(&docs[0].1).map_err(|e| e.to_string())?
+        } else {
+            let only_docs: Vec<&Document> = docs.iter().map(|(_, d)| d).collect();
+            serde_json::to_string_pretty(&only_docs).map_err(|e| e.to_string())?
+        };
+        write_output(args.output, &text)?;
+    } else {
+        let md = if docs.len() == 1 {
+            docs[0].1.markdown(&render_opts)
+        } else {
+            docs.iter()
+                .map(|(path, doc)| {
+                    format!(
+                        "<!-- docler:source {} -->\n\n{}",
+                        path.display(),
+                        doc.markdown(&render_opts)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n\n---\n\n")
+        };
+        write_output(args.output, &md)?;
+    }
+
+    Ok(())
+}
+
+fn unique_subdir_name(path: &Path, used: &mut HashSet<String>) -> String {
+    let base = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("document");
+    if used.insert(base.to_owned()) {
+        return base.to_owned();
+    }
+    let mut suffix = 2usize;
+    loop {
+        let candidate = format!("{base}-{suffix}");
+        if used.insert(candidate.clone()) {
+            return candidate;
+        }
+        suffix += 1;
+    }
+}
+
+struct ConverterRow {
+    name: String,
+    kind: &'static str,
+    images: &'static str,
+    price: String,
+    mimes: String,
+}
+
+fn run_converters() {
+    let converters: Vec<Box<dyn Converter>> = vec![
+        Box::new(Unpdf),
+        Box::new(PdfOxide),
+        Box::new(Undoc),
+        Box::new(Mistral::new("placeholder")),
+        Box::new(AzureDocIntelligence::new(
+            "https://placeholder.cognitiveservices.azure.com",
+            "placeholder",
+        )),
+        Box::new(DoclingServe::default()),
+        Box::new(DataLab::new("placeholder")),
+        Box::new(Upstage::new("placeholder")),
+        Box::new(LlamaParse::new("placeholder")),
+    ];
+
+    let rows: Vec<ConverterRow> = converters
+        .iter()
+        .map(|conv| {
+            let mimes: Vec<String> = conv.mime_types().into_iter().map(Cow::into_owned).collect();
+            let caps = mimes.first().and_then(|m| conv.capabilities(m));
+            let kind = if caps.as_ref().is_some_and(|c| c.remote) {
+                "remote"
+            } else {
+                "local"
+            };
+            let images = if caps.as_ref().is_some_and(|c| c.images) {
+                "yes"
+            } else {
+                "no"
+            };
+            let price = match caps.and_then(|c| c.price_per_page_usd) {
+                Some(p) => format!("${p}"),
+                None => "-".to_owned(),
+            };
+            ConverterRow {
+                name: conv.name().into_owned(),
+                kind,
+                images,
+                price,
+                mimes: mimes.join(", "),
+            }
+        })
+        .collect();
+
+    let w_name = rows
+        .iter()
+        .map(|r| r.name.len())
+        .max()
+        .unwrap_or(0)
+        .max("CONVERTER".len());
+    let w_kind = rows
+        .iter()
+        .map(|r| r.kind.len())
+        .max()
+        .unwrap_or(0)
+        .max("KIND".len());
+    let w_images = rows
+        .iter()
+        .map(|r| r.images.len())
+        .max()
+        .unwrap_or(0)
+        .max("IMAGES".len());
+    let w_price = rows
+        .iter()
+        .map(|r| r.price.len())
+        .max()
+        .unwrap_or(0)
+        .max("PRICE/PAGE".len());
+
+    println!(
+        "{:<w_name$}  {:<w_kind$}  {:<w_images$}  {:<w_price$}  MIME TYPES",
+        "CONVERTER", "KIND", "IMAGES", "PRICE/PAGE",
+    );
+    for row in &rows {
+        println!(
+            "{:<w_name$}  {:<w_kind$}  {:<w_images$}  {:<w_price$}  {}",
+            row.name, row.kind, row.images, row.price, row.mimes,
+        );
+    }
+}
+
+fn run_schema() -> Result<(), String> {
+    let schema = ConverterConfig::json_schema();
+    let text = serde_json::to_string_pretty(&schema).map_err(|e| e.to_string())?;
+    println!("{text}");
+    Ok(())
 }
 
 fn write_output(output: Option<PathBuf>, content: &str) -> Result<(), String> {

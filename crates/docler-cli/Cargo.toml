@@ -14,6 +14,6 @@ path = "src/main.rs"
 
 [dependencies]
 clap.workspace = true
-docler = { path = "../docler", features = ["local"] }
+docler = { path = "../docler", features = ["all"] }
 serde_json.workspace = true
 tokio.workspace = true

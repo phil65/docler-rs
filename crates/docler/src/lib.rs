@@ -3,8 +3,12 @@
 
 pub mod backends;
 pub mod blocking;
+#[cfg(feature = "config")]
+pub mod config;
 pub mod converter;
 pub mod error;
+#[cfg(feature = "hybrid")]
+pub mod hybrid;
 pub mod markdown;
 pub mod model;
 pub mod pdf;
@@ -31,6 +35,10 @@ pub use backends::remote::LlamaParse;
 pub use backends::remote::Mistral;
 #[cfg(feature = "upstage")]
 pub use backends::remote::Upstage;
+#[cfg(feature = "config")]
+pub use config::ConverterConfig;
+#[cfg(feature = "hybrid")]
+pub use hybrid::HybridPdf;
 
 pub use converter::{
     Capabilities, Converter, Numbering, PageSelection, Request, Selection, Source,
