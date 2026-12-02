@@ -1,0 +1,136 @@
+# `docler`
+
+A unified async Rust library and CLI for converting documents (PDF, Office, images, HTML) into
+Markdown **with real page, slide, and sheet boundaries**.
+
+- **Pages are data, not string markers:** converters return `Vec<Page>` with 1-based source page
+  numbers and an explicit `PageUnit` (`PdfPage`, `Slide`, `Sheet`, `ExplicitBreak`, `Whole`).
+  Markdown page-break markers (`<!-- docler:page_break {"next_page":N} -->`, byte-for-byte
+  compatible with Python `docler`) are an output format.
+- **One enforced pipeline contract:** MIME validation, PDF decryption, page-selection resolution
+  (`"1-5,7,10-"`), PDF slicing, renumbering, safe image IDs, and internal image-reference
+  validation happen centrally in `docler::convert`.
+- **Zero native/C/ML deployment friction:** pure-Rust local parsers (`unpdf`, `pdf_oxide`,
+  `undoc`, `pdf-inspector`) and thin `reqwest` HTTP clients for remote OCR APIs.
+- **Hybrid PDF conversion:** `HybridPdf` classifies pages locally with `pdf-inspector` and routes
+  only scanned/image-only pages to a paid OCR backend, running local and remote halves concurrently.
+
+## Backends
+
+Every backend is gated behind a Cargo feature (`default = ["unpdf", "undoc", "config"]`,
+`local`, `remote`, `all`):
+
+| Backend | Feature | Kind | Page Unit | Native Selection | Images | Price / Page |
+|---|---|---|---|---|---|---|
+| `Unpdf` | `unpdf` | Local | `PdfPage` | Yes | Yes | Free |
+| `PdfOxide` | `pdf-oxide` | Local | `PdfPage` | Yes | Yes | Free |
+| `Undoc` | `undoc` | Local | `ExplicitBreak` / `Slide` / `Sheet` | Pipeline filter | Yes | Free |
+| `Mistral` | `mistral` | Remote | `PdfPage` / `Whole` | Yes (0-based) | Yes | \$0.001 |
+| `DataLab` | `datalab` | Remote | `PdfPage` / Office / `Whole` | Yes (0-based) | Yes | \$0.0015 |
+| `LlamaParse` | `llamaparse` | Remote | `PdfPage` / Office / `Whole` | Yes (0-based) | Yes | \$0.0045 |
+| `AzureDocIntelligence` | `azure` | Remote | `PdfPage` / Office / `Whole` | Yes (1-based) | Yes | \$0.00958 |
+| `Upstage` | `upstage` | Remote | `PdfPage` / Office / `Whole` | Pipeline slice | Yes | \$0.01 |
+| `DoclingServe` | `docling-serve` | Remote | `PdfPage` / Office / `Whole` | Pipeline slice | Yes | Self-hosted |
+| `HybridPdf` | `hybrid` | Composite | `PdfPage` | Yes | Yes | OCR pages only |
+| `Router` | *(always on)* | Composite | Per route | Per route | Per route | Per route |
+
+> **Note on `HybridPdf`:** `pdf-inspector` flags pure image-only and blank/empty-text pages with
+> `needs_ocr = true` and `ocr_reason = None`. Under the default `ocr_reasons = ["scanned"]`, both
+> `"scanned"` and unlabelled empty-text pages route to the OCR backend, while heuristic warnings
+> like `"suspected_garbled_text"` stay on the local text converter unless explicitly opted in.
+
+## Quick Start (Library)
+
+```rust
+use docler::{RenderOptions, Request, Source, Unpdf, convert};
+
+#[tokio::main]
+async fn main() -> docler::Result<()> {
+    let src = Source::from_path("document.pdf")?;
+    let req = Request::pages("1-3")?;
+    let doc = convert(&Unpdf, src, &req).await?;
+
+    for page in &doc.pages {
+        println!("=== Page {} ===", page.number);
+        println!("{}", page.markdown);
+    }
+
+    // Render with Python-docler-compatible page-break markers:
+    let md = doc.markdown(&RenderOptions::default());
+    println!("{md}");
+    Ok(())
+}
+```
+
+### Routing & Hybrid PDF
+
+```rust
+use std::sync::Arc;
+use docler::{Converter, HybridPdf, Mistral, Router, Undoc, Unpdf};
+
+let pdf: Arc<dyn Converter> = Arc::new(HybridPdf::new(
+    Arc::new(Unpdf),
+    Arc::new(Mistral::from_env()?),
+));
+let office: Arc<dyn Converter> = Arc::new(Undoc);
+
+let router = Router::new()
+    .route("application/pdf", pdf)
+    .route("application/*", office);
+```
+
+### Serializable Config (`feature = "config"`)
+
+```rust
+use docler::ConverterConfig;
+
+let cfg: ConverterConfig = serde_json::from_str(r#"{"type": "unpdf"}"#)?;
+let converter = cfg.build()?;
+let schema = ConverterConfig::json_schema();
+```
+
+Unknown fields are rejected (`deny_unknown_fields`), API keys are stored as `SecretString` and
+never serialized back out, and environment-variable API keys are refused when a config overrides
+`base_url` without an explicit `api_key`.
+
+## CLI (`docler-cli`)
+
+```bash
+# Inspect MIME type, page count, encryption, and per-page OCR status
+docler info document.pdf
+
+# Convert with a built-in converter or JSON config file
+docler convert document.pdf -c unpdf --pages 1-3 --markers docler
+docler convert deck.pptx -c undoc --export-dir ./out
+docler convert scan.pdf -c config.json --json
+
+# List compiled-in converters and print ConverterConfig JSON Schema
+docler converters
+docler schema
+```
+
+## Environment Variables
+
+| Backend | Environment Variable(s) |
+|---|---|
+| `Mistral` | `MISTRAL_API_KEY` |
+| `AzureDocIntelligence` | `AZURE_DOC_INTELLIGENCE_ENDPOINT`, `AZURE_DOC_INTELLIGENCE_KEY` |
+| `DataLab` | `DATALAB_API_KEY` |
+| `Upstage` | `UPSTAGE_API_KEY` |
+| `LlamaParse` | `LLAMAPARSE_API_KEY` |
+| `DoclingServe` | `DOCLING_SERVE_ENDPOINT` (optional in live tests; defaults to `http://localhost:5001`) |
+
+## Development & Live Tests
+
+```bash
+mbx fmt --all --check
+mbx clippy --workspace --all-targets --all-features -- -D warnings
+mbx test --workspace --all-features
+
+# Run live remote API tests (requires the corresponding API key env vars):
+mbx test --all-features --test live_remote -- --ignored --nocapture
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
