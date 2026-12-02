@@ -1,0 +1,9 @@
+# Only Cargo.toml, Cargo.lock and crates/ are needed to build the image.
+.git
+.github
+target
+tests
+.env
+.env.*
+compose.yml
+Dockerfile

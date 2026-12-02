@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
-use docler_server::{ApiSettings, create_app};
+use docler_server::{ApiSettings, ConverterAllowList, create_app};
 use secrecy::SecretString;
 use serde_json::Value;
 use tower::ServiceExt as _;
@@ -224,4 +224,115 @@ async fn schema_endpoint_returns_converter_config_schema() {
     assert_eq!(resp.status(), StatusCode::OK);
     let json = body_json(resp).await;
     assert_eq!(json["title"], "ConverterConfig");
+}
+
+fn convert_request(boundary: &str, converter: &[u8], pdf_bytes: &[u8]) -> Request<Body> {
+    let body = build_multipart(
+        boundary,
+        &[
+            ("file", Some(("sample.pdf", "application/pdf")), pdf_bytes),
+            ("converter", None, converter),
+        ],
+    );
+    Request::builder()
+        .method(Method::POST)
+        .uri("/v1/convert")
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn remote_converters_are_blocked_unless_allowed() {
+    let pdf_bytes = fixture("pdf_sample.pdf");
+    let boundary = "docler-allow-boundary";
+    let app = create_app(ApiSettings::default());
+
+    // Remote converter, directly and nested in hybrid / router: 403 before any key is read.
+    for converter in [
+        br#"{"type":"mistral"}"#.as_slice(),
+        br#"{"type":"hybrid","text":{"type":"unpdf"},"ocr":{"type":"mistral"}}"#,
+        br#"{"type":"router","routes":[{"pattern":"*","converter":{"type":"llamaparse"}}]}"#,
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(convert_request(boundary, converter, &pdf_bytes))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+        let json = body_json(resp).await;
+        assert!(
+            json["detail"].as_str().unwrap().contains("not enabled"),
+            "{json}"
+        );
+    }
+
+    // Local converters stay available by default.
+    let resp = app
+        .clone()
+        .oneshot(convert_request(
+            boundary,
+            br#"{"type":"unpdf"}"#,
+            &pdf_bytes,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // An allow-list without unpdf blocks it too.
+    let only_oxide = create_app(ApiSettings {
+        converters: ConverterAllowList::parse("pdf_oxide"),
+        ..ApiSettings::default()
+    });
+    let resp = only_oxide
+        .oneshot(convert_request(
+            boundary,
+            br#"{"type":"unpdf"}"#,
+            &pdf_bytes,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn converters_endpoint_reports_allowed_flag() {
+    let app = create_app(ApiSettings::default());
+    let resp = app
+        .oneshot(Request::get("/v1/converters").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let json = body_json(resp).await;
+    let allowed = |name: &str| {
+        json["converters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == name)
+            .unwrap_or_else(|| panic!("{name} missing"))["allowed"]
+            .as_bool()
+            .unwrap()
+    };
+    assert!(allowed("unpdf"));
+    assert!(!allowed("mistral"));
+}
+
+#[tokio::test]
+async fn conversion_timeout_returns_504() {
+    let app = create_app(ApiSettings {
+        request_timeout: std::time::Duration::ZERO,
+        ..ApiSettings::default()
+    });
+    let resp = app
+        .oneshot(convert_request(
+            "docler-timeout-boundary",
+            br#"{"type":"unpdf"}"#,
+            &fixture("pdf_sample.pdf"),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::GATEWAY_TIMEOUT);
 }

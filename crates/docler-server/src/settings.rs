@@ -1,11 +1,77 @@
+use std::collections::BTreeSet;
 use std::net::IpAddr;
+use std::time::Duration;
 
 use secrecy::SecretString;
 
 pub const TOKEN_ENV: &str = "DOCLER_API_TOKEN";
 pub const CORS_ORIGINS_ENV: &str = "DOCLER_API_CORS_ORIGINS";
 pub const MAX_UPLOAD_MB_ENV: &str = "DOCLER_API_MAX_UPLOAD_MB";
+pub const CONVERTERS_ENV: &str = "DOCLER_API_CONVERTERS";
+pub const MAX_CONCURRENT_ENV: &str = "DOCLER_API_MAX_CONCURRENT";
+pub const TIMEOUT_SECS_ENV: &str = "DOCLER_API_TIMEOUT_SECS";
 pub const DEFAULT_MAX_UPLOAD_MB: usize = 100;
+pub const DEFAULT_TIMEOUT_SECS: u64 = 600;
+
+/// Converters clients may use when `DOCLER_API_CONVERTERS` is not set: the local ones and the
+/// composites. Remote (paid) converters run on the server's API keys, so they are opt-in.
+pub const DEFAULT_CONVERTERS: &[&str] = &["unpdf", "pdf_oxide", "undoc", "hybrid", "router"];
+
+/// Which converter types (`ConverterConfig` tags) clients may request.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConverterAllowList {
+    /// Every compiled-in converter (`DOCLER_API_CONVERTERS=*`).
+    All,
+    /// Only these tags, e.g. `unpdf`, `mistral`, `hybrid`.
+    Only(BTreeSet<String>),
+}
+
+impl ConverterAllowList {
+    /// Parse a comma-separated list; `*` allows everything.
+    #[must_use]
+    pub fn parse(raw: &str) -> Self {
+        let tags: BTreeSet<String> = raw
+            .split(',')
+            .map(|t| t.trim().to_ascii_lowercase().replace('-', "_"))
+            .filter(|t| !t.is_empty())
+            .collect();
+        if tags.contains("*") {
+            Self::All
+        } else {
+            Self::Only(tags)
+        }
+    }
+
+    /// Whether clients may use the converter with this tag.
+    #[must_use]
+    pub fn allows(&self, tag: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Only(tags) => tags.contains(tag),
+        }
+    }
+}
+
+impl Default for ConverterAllowList {
+    fn default() -> Self {
+        Self::Only(DEFAULT_CONVERTERS.iter().map(|&t| t.to_owned()).collect())
+    }
+}
+
+impl std::fmt::Display for ConverterAllowList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::All => f.write_str("*"),
+            Self::Only(tags) => f.write_str(
+                &tags
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .join(","),
+            ),
+        }
+    }
+}
 
 /// Settings for the Docler HTTP API server.
 #[derive(Debug, Clone)]
@@ -17,6 +83,17 @@ pub struct ApiSettings {
     pub cors_origins: Vec<String>,
     /// Maximum request body size in bytes (larger uploads receive `413 Payload Too Large`).
     pub max_upload_bytes: usize,
+    /// Converter types clients may request (default: local converters and composites).
+    pub converters: ConverterAllowList,
+    /// Conversions running at once; further requests wait for a free slot.
+    pub max_concurrent: usize,
+    /// Overall limit per conversion request, including the wait for a slot and the upload
+    /// (`504 Gateway Timeout` afterwards).
+    pub request_timeout: Duration,
+}
+
+fn default_max_concurrent() -> usize {
+    std::thread::available_parallelism().map_or(4, std::num::NonZeroUsize::get)
 }
 
 impl Default for ApiSettings {
@@ -25,6 +102,9 @@ impl Default for ApiSettings {
             token: None,
             cors_origins: Vec::new(),
             max_upload_bytes: DEFAULT_MAX_UPLOAD_MB * 1024 * 1024,
+            converters: ConverterAllowList::default(),
+            max_concurrent: default_max_concurrent(),
+            request_timeout: Duration::from_secs(DEFAULT_TIMEOUT_SECS),
         }
     }
 }
@@ -52,10 +132,32 @@ impl ApiSettings {
             .filter(|&mb| mb > 0)
             .unwrap_or(DEFAULT_MAX_UPLOAD_MB);
 
+        let converters = std::env::var(CONVERTERS_ENV)
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .map_or_else(ConverterAllowList::default, |v| {
+                ConverterAllowList::parse(&v)
+            });
+
+        let max_concurrent = std::env::var(MAX_CONCURRENT_ENV)
+            .ok()
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .filter(|&n| n > 0)
+            .unwrap_or_else(default_max_concurrent);
+
+        let timeout_secs = std::env::var(TIMEOUT_SECS_ENV)
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .filter(|&s| s > 0)
+            .unwrap_or(DEFAULT_TIMEOUT_SECS);
+
         Self {
             token,
             cors_origins,
             max_upload_bytes: max_upload_mb.saturating_mul(1024 * 1024),
+            converters,
+            max_concurrent,
+            request_timeout: Duration::from_secs(timeout_secs),
         }
     }
 }
@@ -102,5 +204,25 @@ mod tests {
             ..ApiSettings::default()
         };
         assert!(check_bind("0.0.0.0", &with_token).is_ok());
+    }
+
+    #[test]
+    fn converter_allow_list_parsing() {
+        let default = ConverterAllowList::default();
+        assert!(default.allows("unpdf"));
+        assert!(default.allows("hybrid"));
+        assert!(!default.allows("mistral"));
+
+        let custom = ConverterAllowList::parse(" unpdf, Docling-Serve ,mistral");
+        assert!(custom.allows("docling_serve"));
+        assert!(custom.allows("mistral"));
+        assert!(!custom.allows("azure"));
+        assert_eq!(custom.to_string(), "docling_serve,mistral,unpdf");
+
+        assert_eq!(
+            ConverterAllowList::parse("unpdf,*"),
+            ConverterAllowList::All
+        );
+        assert!(ConverterAllowList::All.allows("llamaparse"));
     }
 }

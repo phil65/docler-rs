@@ -5,6 +5,11 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8000:8000"
+    # Needs at least DOCLER_API_TOKEN (the server refuses 0.0.0.0 without it). Optional:
+    # DOCLER_API_CONVERTERS, DOCLER_API_MAX_CONCURRENT, DOCLER_API_TIMEOUT_SECS and the
+    # backend API keys (MISTRAL_API_KEY, ...).
     env_file:
       - .env
     restart: unless-stopped
+    # In-flight conversions finish after SIGTERM; give them time before Docker kills the server.
+    stop_grace_period: 2m

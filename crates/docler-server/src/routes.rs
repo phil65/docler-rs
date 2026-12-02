@@ -1,7 +1,8 @@
 use std::path::Path;
+use std::sync::Arc;
 
 use axum::Json;
-use axum::extract::Multipart;
+use axum::extract::{Multipart, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use base64::Engine as _;
@@ -15,6 +16,8 @@ use docler::{
 };
 use serde::Serialize;
 use serde_json::{Value, json};
+
+use crate::settings::ApiSettings;
 
 /// Fields that pick the upstream host where server-side API keys and uploaded files are sent.
 /// Clients must never set these over HTTP.
@@ -129,7 +132,7 @@ pub async fn schema() -> Json<Value> {
 }
 
 /// `GET /v1/converters`
-pub async fn list_converters() -> Json<Value> {
+pub async fn list_converters(State(settings): State<Arc<ApiSettings>>) -> Json<Value> {
     let placeholder_key = "placeholder";
     let converters: Vec<Box<dyn Converter>> = vec![
         Box::new(Unpdf),
@@ -155,8 +158,10 @@ pub async fn list_converters() -> Json<Value> {
                 .map(|m| m.into_owned())
                 .collect();
             let sample = mimes.first().and_then(|m| conv.capabilities(m));
+            let name = conv.name();
             json!({
-                "name": conv.name(),
+                "allowed": settings.converters.allows(&name),
+                "name": name,
                 "mime_types": mimes,
                 "remote": sample.as_ref().is_some_and(|c| c.remote),
                 "images": sample.as_ref().is_some_and(|c| c.images),
@@ -169,7 +174,10 @@ pub async fn list_converters() -> Json<Value> {
 }
 
 /// `POST /v1/convert`
-pub async fn convert_handler(mut multipart: Multipart) -> Result<Json<ConvertResponse>, ApiError> {
+pub async fn convert_handler(
+    State(settings): State<Arc<ApiSettings>>,
+    mut multipart: Multipart,
+) -> Result<Json<ConvertResponse>, ApiError> {
     let mut file_bytes: Option<Bytes> = None;
     let mut file_name: Option<String> = None;
     let mut file_content_type: Option<String> = None;
@@ -263,6 +271,20 @@ pub async fn convert_handler(mut multipart: Multipart) -> Result<Json<ConvertRes
     };
 
     let config = parse_client_config(&converter_json)?;
+    let blocked: Vec<String> = config_types(&config)
+        .into_iter()
+        .filter(|t| !settings.converters.allows(t))
+        .collect();
+    if !blocked.is_empty() {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            format!(
+                "converter not enabled on this server: {} (enabled: {}; set DOCLER_API_CONVERTERS)",
+                blocked.join(", "),
+                settings.converters
+            ),
+        ));
+    }
     let converter = config.build().map_err(ApiError::from_docler)?;
 
     let detected_mime = detect_mime_type(&data, file_name.as_deref().map(Path::new));
@@ -422,6 +444,36 @@ fn parse_client_config(raw: &str) -> Result<ConverterConfig, ApiError> {
             format!("invalid converter config: {e}"),
         )
     })
+}
+
+/// Every converter type in `config`, including those nested in `hybrid` and `router`.
+///
+/// Walks the re-serialized config: it holds only known fields, and `type` is the tag of each
+/// (nested) `ConverterConfig`.
+fn config_types(config: &ConverterConfig) -> Vec<String> {
+    fn walk(value: &Value, out: &mut Vec<String>) {
+        match value {
+            Value::Object(map) => {
+                if let Some(Value::String(tag)) = map.get("type") {
+                    out.push(tag.clone());
+                }
+                for v in map.values() {
+                    walk(v, out);
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|v| walk(v, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    match serde_json::to_value(config) {
+        Ok(value) => walk(&value, &mut out),
+        // Fail closed: an unknown type is never on an allow-list (only `*` lets it through).
+        Err(_) => out.push("<unknown>".to_owned()),
+    }
+    out.sort();
+    out.dedup();
+    out
 }
 
 fn find_server_only_fields(value: &Value, prefix: &str, out: &mut Vec<String>) {
