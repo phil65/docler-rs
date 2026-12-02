@@ -110,7 +110,9 @@ fn convert_blocking(
     };
 
     let mut pages = Vec::with_capacity(page_numbers.len());
-    let mut images = Vec::new();
+    let mut images: Vec<Image> = Vec::new();
+    let mut seen_images: std::collections::HashMap<(&'static str, Bytes), usize> =
+        std::collections::HashMap::new();
     let mut next_image_idx: usize = 0;
 
     for page_num in page_numbers {
@@ -133,18 +135,30 @@ fn convert_blocking(
                     let mut refs = Vec::new();
                     for pdf_img in page_images {
                         if let Some((mime_type, img_data)) = encode_pdf_image(&pdf_img) {
-                            let id = format!("img-{next_image_idx}");
-                            next_image_idx += 1;
-
-                            let image = Image {
-                                id,
-                                page: Some(page_num),
-                                mime_type: mime_type.to_owned(),
-                                data: img_data,
-                                description: None,
+                            let key = (mime_type, img_data.clone());
+                            let img_idx = if let Some(&existing_idx) = seen_images.get(&key) {
+                                // Image repeats across pages (e.g. header/footer logo): mark
+                                // page-agnostic so page selection doesn't drop a shared ref.
+                                if images[existing_idx].page != Some(page_num) {
+                                    images[existing_idx].page = None;
+                                }
+                                existing_idx
+                            } else {
+                                let id = format!("img-{next_image_idx}");
+                                next_image_idx += 1;
+                                let idx = images.len();
+                                images.push(Image {
+                                    id,
+                                    page: Some(page_num),
+                                    mime_type: mime_type.to_owned(),
+                                    data: img_data,
+                                    description: None,
+                                });
+                                seen_images.insert(key, idx);
+                                idx
                             };
+                            let image = &images[img_idx];
                             refs.push(create_image_reference(&image.id, &image.filename()));
-                            images.push(image);
                         }
                     }
 

@@ -244,7 +244,7 @@ fn split_word_sections(sections: Vec<Section>) -> Result<Vec<PageSection>> {
 
     for (sec_idx, section) in sections.into_iter().enumerate() {
         if sec_idx > 0 && !current_blocks.is_empty() {
-            current_blocks.push(Block::SectionBreak);
+            flush_word_page(&mut out, &mut current_blocks)?;
         }
 
         for block in section.content {
