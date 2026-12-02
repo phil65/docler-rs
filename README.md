@@ -128,10 +128,26 @@ docler serve --host 127.0.0.1 --port 8000
 Security defaults:
 - Binding on a non-loopback host (`0.0.0.0`, etc.) requires `DOCLER_API_TOKEN` (`Authorization: Bearer <token>`, verified in constant time before parsing request bodies).
 - Clients cannot set `base_url` or `endpoint` in `/v1/convert` converter configs (`400 Bad Request`).
+- Clients may only use the converters in `DOCLER_API_CONVERTERS` (comma-separated config types,
+  `*` for all; checked inside `hybrid` and `router` too, `403` otherwise). The default is
+  `unpdf,pdf_oxide,undoc,hybrid,router`: remote converters run on the server's API keys, so they
+  are opt-in. `GET /v1/converters` reports an `allowed` flag per converter.
+- At most `DOCLER_API_MAX_CONCURRENT` conversions run at once (default: number of CPUs); further
+  requests wait. Waiting, upload and conversion share `DOCLER_API_TIMEOUT_SECS` (default `600`,
+  `504` afterwards).
 - `DOCLER_API_MAX_UPLOAD_MB` (default `100`) and `DOCLER_API_CORS_ORIGINS` (comma-separated, off by default).
+- Ctrl-C / SIGTERM (`docker stop`) stops accepting requests and lets running ones finish.
 
-A multi-stage [Dockerfile](Dockerfile), [compose.yml](compose.yml), and
-[.github/workflows/publish_docker.yml](.github/workflows/publish_docker.yml) (`ghcr.io/<repo>/docler-api`, `linux/amd64` + `linux/arm64`) are included.
+Docker image (`linux/amd64` + `linux/arm64`), published on each release:
+
+```bash
+docker run -p 8000:8000 -e DOCLER_API_TOKEN=change-me ghcr.io/phil65/docler-rs/docler-api:latest
+```
+
+Allow a paid backend by passing its key and adding it to the list, e.g.
+`-e MISTRAL_API_KEY=... -e DOCLER_API_CONVERTERS=unpdf,undoc,hybrid,mistral`.
+The [Dockerfile](Dockerfile), [compose.yml](compose.yml) (reads `.env`) and
+[publish workflow](.github/workflows/publish_docker.yml) are in the repo.
 
 ## Environment Variables
 
