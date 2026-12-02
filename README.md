@@ -34,6 +34,10 @@ Every backend is gated behind a Cargo feature (`default = ["unpdf", "undoc", "co
 | `HybridPdf` | `hybrid` | Composite | `PdfPage` | Yes | Yes | OCR pages only |
 | `Router` | *(always on)* | Composite | Per route | Per route | Per route | Per route |
 
+*Prices are approximate USD/page estimates as of 2026-12 for rough cost comparison (check each
+vendor's current pricing page; e.g. LlamaParse varies by `tier`, DataLab doubles with `use_llm`,
+and Azure varies by model/region).*
+
 > **Note on `HybridPdf`:** `pdf-inspector` flags pure image-only and blank/empty-text pages with
 > `needs_ocr = true` and `ocr_reason = None`. Under the default `ocr_reasons = ["scanned"]`, both
 > `"scanned"` and unlabelled empty-text pages route to the OCR backend, while heuristic warnings
