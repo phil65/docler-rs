@@ -111,7 +111,27 @@ docler convert scan.pdf -c config.json --json
 # List compiled-in converters and print ConverterConfig JSON Schema
 docler converters
 docler schema
+
+# Run the HTTP API server (set DOCLER_API_TOKEN when binding non-loopback)
+docler serve --host 127.0.0.1 --port 8000
 ```
+
+## HTTP API & Docker
+
+`docler serve` (implemented in `crates/docler-server`) exposes:
+- `GET /health`, `GET /ready` (open)
+- `POST /v1/convert` (`multipart/form-data`: `file`, `converter` JSON, optional `pages`, `pdf_password`, `languages`, `images=inline|none`, `markers=docler|comment|none`)
+- `POST /v1/pdf/metadata` (`multipart/form-data`: `file`, optional `pdf_password`)
+- `GET /v1/converters`
+- `GET /v1/schema`
+
+Security defaults:
+- Binding on a non-loopback host (`0.0.0.0`, etc.) requires `DOCLER_API_TOKEN` (`Authorization: Bearer <token>`, verified in constant time before parsing request bodies).
+- Clients cannot set `base_url` or `endpoint` in `/v1/convert` converter configs (`400 Bad Request`).
+- `DOCLER_API_MAX_UPLOAD_MB` (default `100`) and `DOCLER_API_CORS_ORIGINS` (comma-separated, off by default).
+
+A multi-stage [Dockerfile](Dockerfile), [compose.yml](compose.yml), and
+[.github/workflows/publish_docker.yml](.github/workflows/publish_docker.yml) (`ghcr.io/<repo>/docler-api`, `linux/amd64` + `linux/arm64`) are included.
 
 ## Environment Variables
 

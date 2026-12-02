@@ -1,0 +1,227 @@
+use std::path::PathBuf;
+
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode, header};
+use docler_server::{ApiSettings, create_app};
+use secrecy::SecretString;
+use serde_json::Value;
+use tower::ServiceExt as _;
+
+fn fixture(name: &str) -> Vec<u8> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures")
+        .join(name);
+    std::fs::read(&path).unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()))
+}
+
+type MultipartField<'a> = (&'a str, Option<(&'a str, &'a str)>, &'a [u8]);
+
+fn build_multipart(boundary: &str, fields: &[MultipartField<'_>]) -> Vec<u8> {
+    let mut body = Vec::new();
+    for &(name, file_meta, data) in fields {
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+        if let Some((filename, content_type)) = file_meta {
+            body.extend_from_slice(
+                format!(
+                    "Content-Disposition: form-data; name=\"{name}\"; filename=\"{filename}\"\r\n\
+                     Content-Type: {content_type}\r\n\r\n"
+                )
+                .as_bytes(),
+            );
+        } else {
+            body.extend_from_slice(
+                format!("Content-Disposition: form-data; name=\"{name}\"\r\n\r\n").as_bytes(),
+            );
+        }
+        body.extend_from_slice(data);
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+    body
+}
+
+async fn body_json(resp: axum::response::Response) -> Value {
+    let bytes = axum::body::to_bytes(resp.into_body(), 10 * 1024 * 1024)
+        .await
+        .unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+#[tokio::test]
+async fn health_and_ready_are_open_even_with_token() {
+    let app = create_app(ApiSettings {
+        token: Some(SecretString::from("top-secret".to_owned())),
+        ..ApiSettings::default()
+    });
+
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/health").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(body_json(resp).await["status"], "ok");
+
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/ready").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    assert_eq!(body_json(resp).await["status"], "ready");
+
+    // Protected route without token -> 401
+    let resp = app
+        .clone()
+        .oneshot(Request::get("/v1/converters").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        resp.headers().get(header::WWW_AUTHENTICATE).unwrap(),
+        "Bearer"
+    );
+
+    // Protected route with valid token -> 200
+    let resp = app
+        .oneshot(
+            Request::get("/v1/converters")
+                .header(header::AUTHORIZATION, "Bearer top-secret")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json = body_json(resp).await;
+    assert!(json["converters"].as_array().unwrap().len() >= 9);
+}
+
+#[tokio::test]
+async fn convert_pdf_with_page_selection_and_reject_server_only_fields() {
+    let app = create_app(ApiSettings::default());
+    let pdf_bytes = fixture("pdf_sample_page_nums.pdf");
+    let boundary = "docler-test-boundary";
+
+    // 1. Valid conversion with pages=2-3
+    let body = build_multipart(
+        boundary,
+        &[
+            ("file", Some(("sample.pdf", "application/pdf")), &pdf_bytes),
+            ("converter", None, br#"{"type":"unpdf"}"#),
+            ("pages", None, b"2-3"),
+        ],
+    );
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/convert")
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json = body_json(resp).await;
+    let pages = json["document"]["pages"].as_array().unwrap();
+    assert_eq!(pages.len(), 2);
+    assert_eq!(pages[0]["number"], 2);
+    assert_eq!(pages[1]["number"], 3);
+    assert!(
+        json["document"]["markdown"]
+            .as_str()
+            .unwrap()
+            .contains(r#"<!-- docler:page_break {"next_page":2} -->"#)
+    );
+
+    // 2. Client attempting to set `base_url` -> 400
+    let bad_body = build_multipart(
+        boundary,
+        &[
+            ("file", Some(("sample.pdf", "application/pdf")), &pdf_bytes),
+            (
+                "converter",
+                None,
+                br#"{"type":"mistral","base_url":"https://evil.example"}"#,
+            ),
+        ],
+    );
+    let bad_req = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/convert")
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(bad_body))
+        .unwrap();
+    let resp = app.clone().oneshot(bad_req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    assert!(
+        body_json(resp).await["detail"]
+            .as_str()
+            .unwrap()
+            .contains("base_url")
+    );
+}
+
+#[tokio::test]
+async fn pdf_metadata_and_upload_limit_work() {
+    let app = create_app(ApiSettings::default());
+    let mixed_bytes = fixture("sample_mixed_scanned.pdf");
+    let boundary = "docler-meta-boundary";
+
+    let body = build_multipart(
+        boundary,
+        &[("file", Some(("mixed.pdf", "application/pdf")), &mixed_bytes)],
+    );
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/pdf/metadata")
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json = body_json(resp).await;
+    assert_eq!(json["page_count"], 2);
+    assert_eq!(json["pages"][0]["needs_ocr"], false);
+    assert_eq!(json["pages"][1]["needs_ocr"], true);
+
+    // Oversized upload -> 413
+    let tiny_app = create_app(ApiSettings {
+        max_upload_bytes: 128,
+        ..ApiSettings::default()
+    });
+    let big_body = build_multipart(
+        boundary,
+        &[("file", Some(("mixed.pdf", "application/pdf")), &mixed_bytes)],
+    );
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/pdf/metadata")
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(big_body))
+        .unwrap();
+    let resp = tiny_app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[tokio::test]
+async fn schema_endpoint_returns_converter_config_schema() {
+    let app = create_app(ApiSettings::default());
+    let resp = app
+        .oneshot(Request::get("/v1/schema").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json = body_json(resp).await;
+    assert_eq!(json["title"], "ConverterConfig");
+}

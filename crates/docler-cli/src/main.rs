@@ -69,6 +69,15 @@ enum Command {
     Converters,
     /// Print the JSON Schema for `ConverterConfig`.
     Schema,
+    /// Run the HTTP API server (`/v1/convert`, `/v1/pdf/metadata`, `/v1/converters`, `/v1/schema`).
+    Serve {
+        /// Address to bind (`127.0.0.1` by default; non-loopback requires `DOCLER_API_TOKEN`).
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        /// TCP port to listen on.
+        #[arg(long, default_value_t = 8000)]
+        port: u16,
+    },
 }
 
 fn resolve_converter(spec: &str) -> Result<Arc<dyn Converter>, String> {
@@ -127,6 +136,16 @@ async fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Command::Schema => run_schema(),
+        Command::Serve { host, port } => {
+            tracing_subscriber::fmt()
+                .with_env_filter(
+                    tracing_subscriber::EnvFilter::try_from_default_env()
+                        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+                )
+                .init();
+            let settings = docler_server::ApiSettings::from_env();
+            docler_server::serve(&host, port, settings).await
+        }
     }
 }
 
