@@ -25,6 +25,15 @@ _STRING_KEYS = frozenset({"type", "description", "default", "writeOnly"})
 _BOOL_KEYS = frozenset({"type", "description", "default"})
 _INT_KEYS = frozenset({"type", "format", "minimum", "maximum", "description", "default"})
 _ARRAY_KEYS = frozenset({"type", "items", "description", "default"})
+_NULLABLE_KEYS = frozenset({"anyOf", "description", "default"})
+_ENUM_DEF_KEYS = frozenset({"oneOf", "description"})
+_ENUM_LIST_DEF_KEYS = frozenset({"type", "enum", "description"})
+_ENUM_MEMBER_KEYS = frozenset({"type", "const", "description"})
+
+# What a `$defs` entry renders as: a model class (may need `model_rebuild()` when it references
+# other definitions) or a `Literal[...]` alias of string values (emitted before every model).
+_MODEL = "model"
+_ENUM = "enum"
 
 _UINT32_MAX = 4_294_967_295
 _TAG_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -108,7 +117,7 @@ def _validate_object_schema(schema: Any, context: str) -> dict[str, Any]:
 
 def _translate_type(
     prop_schema: Any,
-    known_defs: frozenset[str],
+    known_defs: dict[str, str],
     context: str,
 ) -> tuple[str, dict[str, str], bool, bool, bool]:
     """Translate a JSON schema property/item into Python typing info.
@@ -133,8 +142,11 @@ def _translate_type(
             def_name = ref.removeprefix(prefix)
             if def_name not in known_defs:
                 raise SchemaError(f"{context}: unknown $defs target {ref!r}")
-            return def_name, {}, False, False, True
+            return def_name, {}, False, False, known_defs[def_name] == _MODEL
         raise SchemaError(f"{context}: unsupported $ref {ref!r}")
+
+    if "anyOf" in prop_schema:
+        return _translate_nullable(prop_schema, known_defs, context)
 
     if "type" not in prop_schema:
         raise SchemaError(f"{context}: schema has neither 'type' nor '$ref': {prop_schema!r}")
@@ -202,12 +214,76 @@ def _translate_type(
     raise SchemaError(f"{context}: unsupported JSON schema type {base_type!r}")
 
 
+def _translate_nullable(
+    prop_schema: dict[str, Any],
+    known_defs: dict[str, str],
+    context: str,
+) -> tuple[str, dict[str, str], bool, bool, bool]:
+    """Translate `{"anyOf": [<schema>, {"type": "null"}]}` into `<type> | None`."""
+    _check_keys(prop_schema, _NULLABLE_KEYS, context)
+    options = prop_schema["anyOf"]
+    if not isinstance(options, list) or len(options) != 2 or {"type": "null"} not in options:
+        raise SchemaError(f"{context}: anyOf must be exactly one schema plus {{'type': 'null'}}")
+    inner = next(option for option in options if option != {"type": "null"})
+    py_type, constraints, nullable, is_array, has_ref = _translate_type(
+        inner, known_defs, f"{context}.anyOf"
+    )
+    if nullable or is_array:
+        raise SchemaError(f"{context}: anyOf may only make a non-null, non-array schema nullable")
+    return f"{py_type} | None", constraints, True, False, has_ref
+
+
+def _enum_values(schema: Any, context: str) -> list[str] | None:
+    """The string values of a string-enum `$defs` entry, or `None` if it is not one.
+
+    Two shapes: `{"type": "string", "enum": [...]}`, and (when the Rust variants have doc
+    comments) `{"oneOf": [{"type": "string", "const": ..., "description": ...}, ...]}`.
+    """
+    if not isinstance(schema, dict):
+        return None
+    if "enum" in schema:
+        _check_keys(schema, _ENUM_LIST_DEF_KEYS, context)
+        values = schema["enum"]
+        if schema.get("type") != "string" or not isinstance(values, list):
+            raise SchemaError(f"{context}: only string enums are supported")
+    elif "oneOf" in schema and "type" not in schema:
+        _check_keys(schema, _ENUM_DEF_KEYS, context)
+        members = schema["oneOf"]
+        if not isinstance(members, list):
+            raise SchemaError(f"{context}: oneOf must be a list")
+        values = []
+        for idx, member in enumerate(members):
+            if not isinstance(member, dict):
+                raise SchemaError(f"{context}.oneOf[{idx}]: expected a dict")
+            _check_keys(member, _ENUM_MEMBER_KEYS, f"{context}.oneOf[{idx}]")
+            if member.get("type") != "string" or "const" not in member:
+                raise SchemaError(f"{context}.oneOf[{idx}]: only string consts are supported")
+            values.append(member["const"])
+    else:
+        return None
+    if not values or not all(isinstance(v, str) for v in values) or len(set(values)) != len(values):
+        raise SchemaError(f"{context}: enum values must be unique strings")
+    return values
+
+
+def _render_enum_alias(name: str, schema: dict[str, Any], values: list[str]) -> list[str]:
+    lines: list[str] = []
+    desc = schema.get("description")
+    if desc is not None:
+        if not isinstance(desc, str):
+            raise SchemaError(f"$defs.{name}: invalid 'description'")
+        lines.extend(f"# {line}".rstrip() for line in desc.splitlines())
+    literals = ", ".join(_py_literal(v, f"$defs.{name}") for v in values)
+    lines.append(f"{name}: TypeAlias = Literal[{literals}]")
+    return lines
+
+
 def _render_field(
     name: str,
     prop_schema: dict[str, Any],
     *,
     is_required: bool,
-    known_defs: frozenset[str],
+    known_defs: dict[str, str],
     context: str,
 ) -> tuple[str, bool]:
     if not _IDENT_PATTERN.match(name):
@@ -264,7 +340,7 @@ def _render_model(
     obj_schema: dict[str, Any],
     *,
     tag: str | None,
-    known_defs: frozenset[str],
+    known_defs: dict[str, str],
     context: str,
 ) -> tuple[list[str], bool]:
     lines: list[str] = [f"class {class_name}(_ConfigBase):"]
@@ -323,25 +399,33 @@ def generate_source(schema: dict[str, Any]) -> str:
     if not isinstance(raw_defs, dict):
         raise SchemaError("'$defs' must be a dict")
 
-    known_defs = frozenset(raw_defs.keys())
-    for def_name in known_defs:
+    enum_defs: dict[str, list[str]] = {}
+    for def_name, def_schema in raw_defs.items():
         if not _IDENT_PATTERN.match(def_name):
             raise SchemaError(f"invalid $defs identifier {def_name!r}")
+        values = _enum_values(def_schema, f"$defs.{def_name}")
+        if values is not None:
+            enum_defs[def_name] = values
+    known_defs = {name: _ENUM if name in enum_defs else _MODEL for name in raw_defs}
 
     seen_names: set[str] = {"_ConfigBase", "ConverterConfig"}
     seen_tags: set[str] = set()
     rebuild_models: list[str] = []
     def_blocks: list[list[str]] = []
+    enum_blocks: list[list[str]] = []
     variant_blocks: list[list[str]] = []
     variant_names: list[str] = []
     def_names: list[str] = []
 
     for def_name, def_schema in raw_defs.items():
-        validated = _validate_object_schema(def_schema, f"$defs.{def_name}")
         if def_name in seen_names:
             raise SchemaError(f"duplicate class name {def_name!r}")
         seen_names.add(def_name)
         def_names.append(def_name)
+        if def_name in enum_defs:
+            enum_blocks.append(_render_enum_alias(def_name, def_schema, enum_defs[def_name]))
+            continue
+        validated = _validate_object_schema(def_schema, f"$defs.{def_name}")
         block, has_ref = _render_model(
             def_name,
             validated,
@@ -428,6 +512,10 @@ def generate_source(schema: dict[str, Any]) -> str:
         "            out[name] = _to_config_value(value)",
         "        return out",
     ]
+
+    for block in enum_blocks:
+        lines.extend(["", ""])
+        lines.extend(block)
 
     for block in def_blocks:
         lines.extend(["", ""])

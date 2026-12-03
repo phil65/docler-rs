@@ -12,7 +12,9 @@ import docler_rs
 from docler_rs import Converter, config_schema, convert
 from docler_rs.config import (
     AzureConfig,
+    CalamineConfig,
     ConverterConfig,
+    CsvConfig,
     DataLabConfig,
     DoclingServeConfig,
     HtmlConfig,
@@ -38,6 +40,8 @@ TAG_TO_MODEL: dict[str, type[pydantic.BaseModel]] = {
     "undoc": UndocConfig,
     "html": HtmlConfig,
     "text": TextConfig,
+    "calamine": CalamineConfig,
+    "csv": CsvConfig,
     "datalab": DataLabConfig,
     "upstage": UpstageConfig,
     "docling_serve": DoclingServeConfig,
@@ -82,6 +86,64 @@ def test_generator_fails_loudly_on_unknown_schema_construct() -> None:
     }
     with pytest.raises(mod.SchemaError):
         mod.generate_source(bad_schema)
+
+
+def _load_generator() -> Any:
+    spec = importlib.util.spec_from_file_location("generate_config_models", GENERATOR_SCRIPT)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _schema_with(defs: dict[str, Any], prop: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "title": "ConverterConfig",
+        "$defs": defs,
+        "oneOf": [
+            {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["type"],
+                "properties": {"type": {"type": "string", "const": "custom"}, "field": prop},
+            }
+        ],
+    }
+
+
+def test_generator_renders_string_enums_and_nullable_refs() -> None:
+    mod = _load_generator()
+    nullable_ref = {"anyOf": [{"$ref": "#/$defs/Mode"}, {"type": "null"}]}
+    described = {
+        "description": "A mode.",
+        "oneOf": [
+            {"type": "string", "const": "fast", "description": "Fast."},
+            {"type": "string", "const": "slow"},
+        ],
+    }
+    plain = {"type": "string", "enum": ["fast", "slow"]}
+    for mode_schema in (described, plain):
+        source = mod.generate_source(_schema_with({"Mode": mode_schema}, nullable_ref))
+        assert 'Mode: TypeAlias = Literal["fast", "slow"]' in source
+        assert "field: Mode | None = Field(default=None)" in source
+        assert "Mode.model_rebuild()" not in source
+        # The alias precedes every model, so pydantic resolves it without a rebuild.
+        assert source.index("Mode: TypeAlias") < source.index("class CustomConfig")
+
+
+def test_generator_rejects_unsupported_enum_and_any_of_shapes() -> None:
+    mod = _load_generator()
+    string = {"type": "string"}
+    bad_cases = [
+        ({"Mode": {"type": "integer", "enum": [1, 2]}}, {"$ref": "#/$defs/Mode"}),
+        ({"Mode": {"type": "string", "enum": ["a", "a"]}}, {"$ref": "#/$defs/Mode"}),
+        ({}, {"anyOf": [string, {"type": "boolean"}]}),
+        ({}, {"anyOf": [string, {"type": "null"}, {"type": "boolean"}]}),
+        ({}, {"anyOf": [{"type": "array", "items": string}, {"type": "null"}]}),
+    ]
+    for defs, prop in bad_cases:
+        with pytest.raises(mod.SchemaError):
+            mod.generate_source(_schema_with(defs, prop))
 
 
 def test_every_schema_variant_matches_model_fields_and_required() -> None:

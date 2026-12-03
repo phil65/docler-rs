@@ -111,11 +111,17 @@ mock tests.
 - [x] Both in the default features, the CLI, the server's default allow-list and the Python
       config models.
 
+## Phase 8: Spreadsheets (v0.4)
+
+- [x] `Calamine`: ods/xlsx/xlsm/xlsb/xls, one `Sheet` page per sheet with names, hidden-sheet and
+      sheet-type flags, anchored pictures.
+- [x] `Csv`: CSV/TSV into one `Whole` table, delimiter configurable or detected.
+- [x] Python config generator: string enums (`Literal` aliases) and nullable `$ref` fields.
+
 ## Later (v0.2+)
 
 - `pdfboss-output` as a light text-only PDF backend (21 crates; no images).
-- `anydoc` as a `PageUnit::Whole` backend for odt / rtf / epub / csv (no boundaries available).
-- ODS/CSV sheet backend via `calamine` (real sheet boundaries; covers what markdownify adds).
+- `anydoc` as a `PageUnit::Whole` backend for odt / rtf / epub (no boundaries available).
 - Chunkers that split on `Page` boundaries.
 - HTTP/MCP server.
 - Remote input (`opendal`: s3, gs, http).

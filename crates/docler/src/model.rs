@@ -113,6 +113,8 @@ impl Image {
             "image/tiff" => "tiff",
             "image/bmp" => "bmp",
             "image/svg+xml" => "svg",
+            "image/emf" | "image/x-emf" => "emf",
+            "image/wmf" | "image/x-wmf" => "wmf",
             _ => "bin",
         }
     }

@@ -19,7 +19,7 @@ pub(crate) enum TextKind {
     /// HTML: also scans `<meta>` declarations; falls back to `windows-1252`.
     Html,
     /// Plain text / Markdown: undeclared input must be UTF-8.
-    #[cfg_attr(not(feature = "text"), allow(dead_code))]
+    #[cfg_attr(not(any(feature = "text", feature = "csv")), allow(dead_code))]
     Plain,
 }
 

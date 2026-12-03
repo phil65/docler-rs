@@ -81,6 +81,23 @@ pub struct HtmlConfig {}
 #[serde(deny_unknown_fields)]
 pub struct TextConfig {}
 
+/// Configuration for the local [`crate::Calamine`] spreadsheet converter.
+#[cfg(feature = "calamine")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CalamineConfig {}
+
+/// Configuration for the local [`crate::Csv`] converter.
+#[cfg(feature = "csv")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CsvConfig {
+    /// Field delimiter (`comma`, `semicolon`, `tab`, `pipe`). Default: tab for TSV, detected for
+    /// CSV.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delimiter: Option<crate::CsvDelimiter>,
+}
+
 /// Configuration for the remote [`crate::DataLab`] converter.
 #[cfg(feature = "datalab")]
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -307,6 +324,12 @@ pub enum ConverterConfig {
     /// Local plain text and Markdown converter (passes the text through).
     #[cfg(feature = "text")]
     Text(TextConfig),
+    /// Local pure-Rust spreadsheet converter (ods, xlsx, xlsm, xlsb, xls) backed by `calamine`.
+    #[cfg(feature = "calamine")]
+    Calamine(CalamineConfig),
+    /// Local CSV / TSV converter (one Markdown table).
+    #[cfg(feature = "csv")]
+    Csv(CsvConfig),
     /// Remote DataLab Marker API converter.
     #[cfg(feature = "datalab")]
     Datalab(DataLabConfig),
@@ -365,6 +388,18 @@ impl ConverterConfig {
 
             #[cfg(feature = "text")]
             Self::Text(_) => Ok(Arc::new(crate::Text::new())),
+
+            #[cfg(feature = "calamine")]
+            Self::Calamine(_) => Ok(Arc::new(crate::Calamine::new())),
+
+            #[cfg(feature = "csv")]
+            Self::Csv(cfg) => {
+                let mut conv = crate::Csv::new();
+                if let Some(delimiter) = cfg.delimiter {
+                    conv = conv.with_delimiter(delimiter);
+                }
+                Ok(Arc::new(conv))
+            }
 
             #[cfg(feature = "datalab")]
             Self::Datalab(cfg) => {

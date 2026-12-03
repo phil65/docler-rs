@@ -52,6 +52,8 @@ jobs:
           - "--no-default-features --features undoc"
           - "--no-default-features --features html"
           - "--no-default-features --features text"
+          - "--no-default-features --features calamine"
+          - "--no-default-features --features csv"
           - "--no-default-features --features mistral"
           - "--no-default-features --features azure"
           - "--no-default-features --features docling-serve"

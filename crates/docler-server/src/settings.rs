@@ -21,6 +21,8 @@ pub const DEFAULT_CONVERTERS: &[&str] = &[
     "undoc",
     "html",
     "text",
+    "calamine",
+    "csv",
     "hybrid",
     "router",
 ];

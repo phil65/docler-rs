@@ -11,13 +11,15 @@ keywords = ["document", "pdf", "markdown", "ocr", "conversion"]
 categories = ["text-processing", "parsing"]
 
 [features]
-default = ["unpdf", "undoc", "html", "text", "config"]
+default = ["unpdf", "undoc", "html", "text", "calamine", "csv", "config"]
 unpdf = ["dep:unpdf"]
 pdf-oxide = ["dep:pdf_oxide"]
 pdf-inspector = ["dep:pdf-inspector"]
 undoc = ["dep:undoc"]
 html = ["dep:htmd", "dep:encoding_rs"]
 text = ["dep:encoding_rs"]
+calamine = ["dep:calamine"]
+csv = ["dep:csv", "dep:encoding_rs"]
 remote-http = ["dep:reqwest"]
 datalab = ["remote-http"]
 upstage = ["remote-http"]
@@ -27,7 +29,7 @@ azure = ["remote-http"]
 llamaparse = ["remote-http"]
 hybrid = ["pdf-inspector"]
 config = ["dep:schemars"]
-local = ["unpdf", "pdf-oxide", "pdf-inspector", "undoc", "html", "text"]
+local = ["unpdf", "pdf-oxide", "pdf-inspector", "undoc", "html", "text", "calamine", "csv"]
 remote = ["datalab", "upstage", "docling-serve", "mistral", "azure", "llamaparse"]
 all = ["local", "remote", "hybrid", "config"]
 
@@ -35,7 +37,9 @@ all = ["local", "remote", "hybrid", "config"]
 async-trait.workspace = true
 base64.workspace = true
 bytes.workspace = true
+calamine = { workspace = true, optional = true }
 chrono.workspace = true
+csv = { workspace = true, optional = true }
 encoding_rs = { workspace = true, optional = true }
 futures.workspace = true
 htmd = { workspace = true, optional = true }

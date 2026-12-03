@@ -35,6 +35,10 @@ class _ConfigBase(BaseModel):
         return out
 
 
+# Field delimiter of a [`Csv`] source.
+CsvDelimiter: TypeAlias = Literal["comma", "semicolon", "tab", "pipe"]
+
+
 class RouteConfig(_ConfigBase):
     """One route entry in a [`ConverterConfig::Router`] configuration."""
 
@@ -70,6 +74,19 @@ class TextConfig(_ConfigBase):
     """Local plain text and Markdown converter (passes the text through)."""
 
     type: Literal["text"] = "text"
+
+
+class CalamineConfig(_ConfigBase):
+    """Local pure-Rust spreadsheet converter (ods, xlsx, xlsm, xlsb, xls) backed by `calamine`."""
+
+    type: Literal["calamine"] = "calamine"
+
+
+class CsvConfig(_ConfigBase):
+    """Local CSV / TSV converter (one Markdown table)."""
+
+    type: Literal["csv"] = "csv"
+    delimiter: CsvDelimiter | None = Field(default=None, description="Field delimiter (`comma`, `semicolon`, `tab`, `pipe`). Default: tab for TSV, detected for\nCSV.")
 
 
 class DataLabConfig(_ConfigBase):
@@ -165,6 +182,8 @@ ConverterConfig: TypeAlias = Annotated[
     | UndocConfig
     | HtmlConfig
     | TextConfig
+    | CalamineConfig
+    | CsvConfig
     | DataLabConfig
     | UpstageConfig
     | DoclingServeConfig
@@ -182,7 +201,10 @@ RouterConfig.model_rebuild()
 
 __all__ = [
     "AzureConfig",
+    "CalamineConfig",
     "ConverterConfig",
+    "CsvConfig",
+    "CsvDelimiter",
     "DataLabConfig",
     "DoclingServeConfig",
     "HtmlConfig",

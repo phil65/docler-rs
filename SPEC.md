@@ -62,6 +62,8 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 | `undoc` | `Undoc` | local Office: docx/xlsx/pptx/doc/xls/ppt | `undoc 0.30` (MIT) — `default-features = false` + the format features |
 | `html` | `Html` | local HTML / XHTML | `htmd 0.7` (Apache-2.0) + `encoding_rs 0.8` — 27 crates together |
 | `text` | `Text` | local plain text / Markdown (passthrough) | `encoding_rs 0.8` |
+| `calamine` | `Calamine` | local spreadsheets: ods/xlsx/xlsm/xlsb/xls | `calamine 0.39` (MIT) — features `dates`, `picture`; +7 crates over the defaults (shares zip/XML with `undoc`) |
+| `csv` | `Csv` | local CSV / TSV | `csv 1` (MIT/Unlicense) + `encoding_rs` — +3 crates |
 | `datalab` | `DataLab` | remote | `reqwest` |
 | `upstage` | `Upstage` | remote | `reqwest` |
 | `docling-serve` | `DoclingServe` | remote (self-hosted `docling-serve` v1) | `reqwest` |
@@ -72,8 +74,8 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 | `config` | serde config + JSON schema | — | `serde`, `schemars` |
 | `local` / `remote` / `all` | bundles | — | — |
 
-Default features: `unpdf`, `undoc`, `html`, `text`, `config` (`local` = those plus `pdf-oxide`
-and `pdf-inspector`).
+Default features: `unpdf`, `undoc`, `html`, `text`, `calamine`, `csv`, `config` (`local` = those
+plus `pdf-oxide` and `pdf-inspector`).
 
 ---
 
@@ -270,6 +272,14 @@ decrypts first (step 2).
 | `Undoc` | docx, xlsx, pptx, doc, xls, ppt | walk `undoc::Document.sections` (one per slide/sheet, with `name`) instead of parsing `<!-- slide N: … -->` comments; for docx/doc split at `Block::PageBreak` (`PageUnit::ExplicitBreak`) | yes (`Document.resources`) |
 | `Html` | html, xhtml | none: one `PageUnit::Whole` page. `htmd` with `head`/`script`/`style`/`template`/`noscript` skipped; `<title>` and `<meta name="author">` become metadata | `data:` URIs |
 | `Text` | txt, md | none: one `PageUnit::Whole` page, text passed through | `data:` URIs |
+| `Calamine` | ods, xlsx, xlsm, xlsb, xls | `sheets_metadata()` in tab order (VBA modules skipped): one `PageUnit::Sheet` page per sheet, labelled with its name; `## name` + the used range as a table (first non-empty row as header, cached formula values, ISO dates, `[h]:mm:ss` durations, 15 significant digits); hidden sheets kept with `extra.visibility`, chart/dialog/macro sheets as heading-only pages with `extra.sheet_type` | anchored pictures on their sheet; ODS pictures (no anchors in calamine) without a page |
+| `Csv` | csv, tsv | none: one `PageUnit::Whole` table. Delimiter: configured, tab for TSV, else detected among `,` `;` tab `|` (consistent field count over the first 20 records, most fields wins); encoding as `Text` | no |
+
+`Undoc` and `Calamine` both read xlsx/xls. Compared on a workbook with dates, formulas, a merged
+cell, a hidden sheet and an offset range (2026-12-03) they give the same values; `Calamine`
+additionally flags hidden sheets, extracts anchored pictures, trims the leading empty columns
+of an offset range, and reads ods/xlsb/xlsm. `Undoc` stays the Office default (one converter for
+docx/pptx/xlsx); route spreadsheets to `Calamine` where those matter.
 
 `Html` and `Text` share two rules (`backends/local/text_decode.rs`, `embedded_images.rs`):
 
@@ -362,7 +372,8 @@ the crate alone. For comparison: `pdfboss-output` 21, `undoc` 43, `unpdf` (no de
 ```rust
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ConverterConfig {
-    Unpdf(UnpdfConfig), PdfOxide(..), Undoc(..), Html(..), Text(..),
+    Unpdf(UnpdfConfig), PdfOxide(..), Undoc(..), Html(..), Text(..), Calamine(..),
+    Csv { delimiter: Option<CsvDelimiter> },
     Datalab(..), Upstage(..), DoclingServe(..), Mistral(..), Azure(..), Llamaparse(..),
     Hybrid { text: Box<ConverterConfig>, ocr: Box<ConverterConfig>, ocr_reasons: Vec<String> },
     Router { routes: Vec<Route> },
@@ -370,7 +381,7 @@ pub enum ConverterConfig {
 impl ConverterConfig { pub fn build(&self) -> Result<Arc<dyn Converter>>; }
 ```
 
-Tags are `unpdf`, `pdf_oxide`, `undoc`, `html`, `text`, `datalab`, `upstage`, `docling_serve`, `mistral`,
+Tags are `unpdf`, `pdf_oxide`, `undoc`, `html`, `text`, `calamine`, `csv`, `datalab`, `upstage`, `docling_serve`, `mistral`,
 `azure`, `llamaparse`, `hybrid`, `router`. Secrets are `SecretString`, never serialized back.
 `schemars` gives a JSON schema for the CLI and for embedding apps.
 

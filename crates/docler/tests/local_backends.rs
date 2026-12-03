@@ -355,3 +355,115 @@ async fn router_dispatches_html_text_and_pdf() {
         assert_eq!(doc.metadata.converter, converter, "{name}");
     }
 }
+
+#[cfg(feature = "calamine")]
+#[tokio::test]
+async fn calamine_converts_ods_and_xlsx_sheets() {
+    let conv = docler::Calamine;
+
+    for name in ["sample_rich.ods", "sample_rich.xlsx"] {
+        let src = Source::from_path(fixture_path(name)).unwrap();
+        let doc = convert(&conv, src.clone(), &Request::default())
+            .await
+            .unwrap();
+        assert_eq!(doc.unit, PageUnit::Sheet, "{name}");
+        assert_eq!(doc.metadata.converter, "calamine");
+        assert_eq!(doc.metadata.page_count, Some(4), "{name}");
+        let labels: Vec<_> = doc.pages.iter().map(|p| p.label.as_deref()).collect();
+        assert_eq!(
+            labels,
+            [Some("Sales"), Some("Hidden"), Some("Offset"), Some("Empty")],
+            "{name}"
+        );
+
+        let sales = &doc.pages[0].markdown;
+        assert!(
+            sales.starts_with(
+                "## Sales\n\n| Date | Region | Units | Price | Total | Paid |\n\
+                 | --- | --- | --- | --- | --- | --- |\n\
+                 | 2026-01-15 | Nord | 3 | 9.99 | 29.97 | TRUE |\n\
+                 | 2026-02-01T13:30:00 | Süd \\| West | 10 | 0.5 | 5 | FALSE |\n\
+                 |  | Pipe\\|and*star |  |  |  |  |\n\
+                 | Merged note |  |  |  |  |  |"
+            ),
+            "{name}: {sales}"
+        );
+        assert_eq!(doc.pages[1].extra["visibility"], "hidden", "{name}");
+        assert!(doc.pages[0].extra.get("visibility").is_none());
+        // The used range starts at C4: no padding columns.
+        assert_eq!(
+            doc.pages[2].markdown,
+            "## Offset\n\n| starts at C4 |  |\n| --- | --- |\n|  | 1.5 |"
+        );
+        assert_eq!(doc.pages[3].markdown, "## Empty");
+
+        // One picture: anchored on Sales in xlsx, tied to no sheet in ods.
+        assert_eq!(doc.images.len(), 1, "{name}");
+        assert_eq!(doc.images[0].mime_type, "image/png");
+        let expected_page = if name.ends_with(".xlsx") {
+            Some(1)
+        } else {
+            None
+        };
+        assert_eq!(doc.images[0].page, expected_page, "{name}");
+        assert_eq!(
+            sales.contains("](img-0.png)"),
+            expected_page.is_some(),
+            "{name}: {sales}"
+        );
+
+        // Sheet selection filters pages and their images.
+        let sel = convert(&conv, src.clone(), &Request::pages("2-3").unwrap())
+            .await
+            .unwrap();
+        assert_eq!(
+            sel.pages.iter().map(|p| p.number).collect::<Vec<_>>(),
+            [2, 3]
+        );
+        assert_eq!(
+            sel.images.len(),
+            usize::from(expected_page.is_none()),
+            "{name}"
+        );
+
+        let no_images = convert(&conv, src, &Request::default().with_images(false))
+            .await
+            .unwrap();
+        assert!(no_images.images.is_empty());
+        assert!(!no_images.pages[0].markdown.contains("img-0"));
+    }
+
+    let md = convert(
+        &conv,
+        Source::from_path(fixture_path("sample_2_sheets.xlsx")).unwrap(),
+        &Request::default(),
+    )
+    .await
+    .unwrap()
+    .markdown(&RenderOptions::default());
+    assert!(
+        md.contains(r#"<!-- docler:page_break {"name":"\u00dcbersicht","next_page":1} -->"#),
+        "{md}"
+    );
+}
+
+#[cfg(feature = "csv")]
+#[tokio::test]
+async fn csv_converts_to_one_table() {
+    let conv = docler::Csv::new();
+
+    let src = Source::from_path(fixture_path("sample_semicolon.csv")).unwrap();
+    assert_eq!(src.mime_type, "text/csv");
+    let doc = convert(&conv, src, &Request::default()).await.unwrap();
+    assert_eq!(doc.unit, PageUnit::Whole);
+    assert_eq!(doc.metadata.converter, "csv");
+    assert_eq!(doc.metadata.extra["delimiter"], "semicolon");
+    assert_eq!(
+        doc.pages[0].markdown,
+        "| Artikel | Preis | Notiz |\n| --- | --- | --- |\n| Apfel | 1,50 | rot; süß |\n| Birne | 2,00 | mehr-<br>zeilig |"
+    );
+
+    let tsv = Source::from_bytes(b"a\tb\n1\t2\n".to_vec(), "text/tab-separated-values");
+    let doc = convert(&conv, tsv, &Request::default()).await.unwrap();
+    assert_eq!(doc.pages[0].markdown, "| a | b |\n| --- | --- |\n| 1 | 2 |");
+}

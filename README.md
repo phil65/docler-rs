@@ -1,7 +1,7 @@
 # `docler`
 
-A unified async Rust library and CLI for converting documents (PDF, Office, HTML, Markdown, plain
-text, and images via OCR) into
+A unified async Rust library and CLI for converting documents (PDF, Office, spreadsheets, CSV,
+HTML, Markdown, plain text, and images via OCR) into
 Markdown **with real page, slide, and sheet boundaries**.
 
 - **Pages are data, not string markers:** converters return `Vec<Page>` with 1-based source page
@@ -18,7 +18,7 @@ Markdown **with real page, slide, and sheet boundaries**.
 
 ## Backends
 
-Every backend is gated behind a Cargo feature (`default = ["unpdf", "undoc", "html", "text", "config"]`,
+Every backend is gated behind a Cargo feature (`default = ["unpdf", "undoc", "html", "text", "calamine", "csv", "config"]`,
 `local`, `remote`, `all`):
 
 | Backend | Feature | Kind | Page Unit | Native Selection | Images | Price / Page |
@@ -28,6 +28,8 @@ Every backend is gated behind a Cargo feature (`default = ["unpdf", "undoc", "ht
 | `Undoc` | `undoc` | Local | `ExplicitBreak` / `Slide` / `Sheet` | Pipeline filter | Yes | Free |
 | `Html` | `html` | Local | `Whole` | Pipeline filter | `data:` URIs | Free |
 | `Text` | `text` | Local | `Whole` | Pipeline filter | `data:` URIs | Free |
+| `Calamine` | `calamine` | Local (ods, xlsx, xlsm, xlsb, xls) | `Sheet` | Pipeline filter | Anchored pictures | Free |
+| `Csv` | `csv` | Local (csv, tsv) | `Whole` | Pipeline filter | No | Free |
 | `Mistral` | `mistral` | Remote | `PdfPage` / `Whole` | Yes (0-based) | Yes | \$0.001 |
 | `DataLab` | `datalab` | Remote | `PdfPage` / Office / `Whole` | Yes (0-based) | Yes | \$0.0015 |
 | `LlamaParse` | `llamaparse` | Remote | `PdfPage` / Office / `Whole` | Yes (0-based) | Yes | \$0.0045 |
@@ -52,6 +54,12 @@ and Azure varies by model/region).*
 > `windows-1252`). Bytes that don't decode are an error, never silently replaced. `data:` URI
 > images become extracted images; relative image references (`logo.png`) point at files that
 > are not part of the input, so they become links (`[logo](<logo.png>)`).
+
+> **Note on `Calamine` and `Csv`:** each sheet is a page named after it (`## name` + a table of
+> the used range, first non-empty row as header, cached formula values, ISO dates). Hidden sheets
+> are kept and flagged in `page.extra.visibility`. `Undoc` also reads xlsx/xls; `Calamine` adds
+> ods/xlsb/xlsm, hidden-sheet flags and pictures. CSV becomes one table; the delimiter is
+> detected (`,` `;` tab `|`) unless configured (`{"type": "csv", "delimiter": "semicolon"}`).
 
 ## Quick Start (Library)
 
@@ -80,7 +88,7 @@ async fn main() -> docler::Result<()> {
 
 ```rust
 use std::sync::Arc;
-use docler::{Converter, HybridPdf, Html, Mistral, Router, Text, Undoc, Unpdf};
+use docler::{Calamine, Converter, Csv, HybridPdf, Html, Mistral, Router, Text, Undoc, Unpdf};
 
 let pdf: Arc<dyn Converter> = Arc::new(HybridPdf::new(
     Arc::new(Unpdf),
@@ -91,8 +99,11 @@ let office: Arc<dyn Converter> = Arc::new(Undoc);
 let router = Router::new()
     .route("application/pdf", pdf)
     .route("application/xhtml+xml", Arc::new(Html))
+    .route("application/vnd.oasis.opendocument.spreadsheet", Arc::new(Calamine))
     .route("application/*", office)
     .route("text/html", Arc::new(Html))
+    .route("text/csv", Arc::new(Csv::new()))
+    .route("text/tab-separated-values", Arc::new(Csv::new()))
     .route("text/*", Arc::new(Text));
 ```
 
@@ -120,6 +131,8 @@ docler info document.pdf
 docler convert document.pdf -c unpdf --pages 1-3 --markers docler
 docler convert deck.pptx -c undoc --export-dir ./out
 docler convert page.html -c html
+docler convert budget.ods -c calamine --pages 2
+docler convert export.csv -c csv
 docler convert scan.pdf -c config.json --json
 
 # List compiled-in converters and print ConverterConfig JSON Schema
@@ -144,7 +157,7 @@ Security defaults:
 - Clients cannot set `base_url` or `endpoint` in `/v1/convert` converter configs (`400 Bad Request`).
 - Clients may only use the converters in `DOCLER_API_CONVERTERS` (comma-separated config types,
   `*` for all; checked inside `hybrid` and `router` too, `403` otherwise). The default is
-  `unpdf,pdf_oxide,undoc,html,text,hybrid,router`: remote converters run on the server's API keys, so they
+  `unpdf,pdf_oxide,undoc,html,text,calamine,csv,hybrid,router`: remote converters run on the server's API keys, so they
   are opt-in. `GET /v1/converters` reports an `allowed` flag per converter.
 - At most `DOCLER_API_MAX_CONCURRENT` conversions run at once (default: number of CPUs); further
   requests wait. Waiting, upload and conversion share `DOCLER_API_TIMEOUT_SECS` (default `600`,

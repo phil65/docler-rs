@@ -1,3 +1,7 @@
+#[cfg(feature = "calamine")]
+pub mod calamine;
+#[cfg(feature = "csv")]
+pub mod csv;
 #[cfg(any(feature = "html", feature = "text"))]
 mod embedded_images;
 #[cfg(feature = "html")]
@@ -6,15 +10,21 @@ pub mod html;
 pub mod ocr_classifier;
 #[cfg(feature = "pdf-oxide")]
 pub mod pdf_oxide;
+#[cfg(any(feature = "calamine", feature = "csv"))]
+mod sheet_table;
 #[cfg(feature = "text")]
 pub mod text;
-#[cfg(any(feature = "html", feature = "text"))]
+#[cfg(any(feature = "html", feature = "text", feature = "csv"))]
 mod text_decode;
 #[cfg(feature = "undoc")]
 pub mod undoc;
 #[cfg(feature = "unpdf")]
 pub mod unpdf;
 
+#[cfg(feature = "calamine")]
+pub use calamine::Calamine;
+#[cfg(feature = "csv")]
+pub use csv::{Csv, CsvDelimiter};
 #[cfg(feature = "html")]
 pub use html::Html;
 #[cfg(feature = "pdf-inspector")]

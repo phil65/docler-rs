@@ -63,6 +63,10 @@ pub fn builtin_converters() -> Vec<ConverterInfo> {
     list.push(Box::new(crate::Html));
     #[cfg(feature = "text")]
     list.push(Box::new(crate::Text));
+    #[cfg(feature = "calamine")]
+    list.push(Box::new(crate::Calamine));
+    #[cfg(feature = "csv")]
+    list.push(Box::new(crate::Csv::new()));
     #[cfg(any(
         feature = "datalab",
         feature = "upstage",

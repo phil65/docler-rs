@@ -167,6 +167,30 @@ def test_html_and_text_converters() -> None:
     asyncio.run(run())
 
 
+def test_calamine_and_csv_converters() -> None:
+    async def run() -> None:
+        doc = await convert(FIXTURES / "sample_rich.ods", {"type": "calamine"}, pages="1,2")
+        assert doc.unit == "sheet"
+        assert [(p.number, p.label) for p in doc.pages] == [(1, "Sales"), (2, "Hidden")]
+        assert doc.pages[1].extra["visibility"] == "hidden"
+        assert "| 2026-01-15 | Nord | 3 | 9.99 | 29.97 | TRUE |" in doc.pages[0].markdown
+
+        csv_doc = await convert(FIXTURES / "sample_semicolon.csv", {"type": "csv"})
+        assert csv_doc.unit == "whole"
+        assert csv_doc.metadata["extra"]["delimiter"] == "semicolon"
+        assert "| Apfel | 1,50 | rot; süß |" in csv_doc.pages[0].markdown
+
+        forced = await convert(
+            b"a;b\n1;2\n", {"type": "csv", "delimiter": "comma"}, mime_type="text/csv"
+        )
+        assert forced.pages[0].markdown.startswith("| a;b |")
+
+        with pytest.raises(ConfigError):
+            Converter({"type": "csv", "delimiter": ","})
+
+    asyncio.run(run())
+
+
 def test_invalid_page_selection_raises() -> None:
     async def run() -> None:
         with pytest.raises(InvalidPageSelectionError):
@@ -279,6 +303,8 @@ def test_converters_listing(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "undoc" in names
     assert "html" in names
     assert "text" in names
+    assert "calamine" in names
+    assert "csv" in names
     assert "mistral" in names
 
     for item in items:
