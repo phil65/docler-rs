@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -298,47 +297,16 @@ struct ConverterRow {
 }
 
 fn run_converters() {
-    let converters: Vec<Box<dyn Converter>> = vec![
-        Box::new(Unpdf),
-        Box::new(PdfOxide),
-        Box::new(Undoc),
-        Box::new(Mistral::new("placeholder")),
-        Box::new(AzureDocIntelligence::new(
-            "https://placeholder.cognitiveservices.azure.com",
-            "placeholder",
-        )),
-        Box::new(DoclingServe::default()),
-        Box::new(DataLab::new("placeholder")),
-        Box::new(Upstage::new("placeholder")),
-        Box::new(LlamaParse::new("placeholder")),
-    ];
-
-    let rows: Vec<ConverterRow> = converters
-        .iter()
-        .map(|conv| {
-            let mimes: Vec<String> = conv.mime_types().into_iter().map(Cow::into_owned).collect();
-            let caps = mimes.first().and_then(|m| conv.capabilities(m));
-            let kind = if caps.as_ref().is_some_and(|c| c.remote) {
-                "remote"
-            } else {
-                "local"
-            };
-            let images = if caps.as_ref().is_some_and(|c| c.images) {
-                "yes"
-            } else {
-                "no"
-            };
-            let price = match caps.and_then(|c| c.price_per_page_usd) {
-                Some(p) => format!("${p}"),
-                None => "-".to_owned(),
-            };
-            ConverterRow {
-                name: conv.name().into_owned(),
-                kind,
-                images,
-                price,
-                mimes: mimes.join(", "),
-            }
+    let rows: Vec<ConverterRow> = docler::builtin_converters()
+        .into_iter()
+        .map(|info| ConverterRow {
+            kind: if info.remote { "remote" } else { "local" },
+            images: if info.images { "yes" } else { "no" },
+            price: info
+                .price_per_page_usd
+                .map_or_else(|| "-".to_owned(), |p| format!("${p}")),
+            mimes: info.mime_types.join(", "),
+            name: info.name,
         })
         .collect();
 

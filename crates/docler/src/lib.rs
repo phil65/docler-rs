@@ -3,6 +3,7 @@
 
 pub mod backends;
 pub mod blocking;
+pub mod catalog;
 #[cfg(feature = "config")]
 pub mod config;
 pub mod converter;
@@ -40,6 +41,7 @@ pub use config::ConverterConfig;
 #[cfg(feature = "hybrid")]
 pub use hybrid::HybridPdf;
 
+pub use catalog::{ConverterInfo, builtin_converters};
 pub use converter::{
     Capabilities, Converter, Numbering, PageSelection, Request, Selection, Source,
     detect_mime_from_path, detect_mime_type, format_page_list, strip_mime_params,

@@ -8,9 +8,8 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use docler::{
-    AzureDocIntelligence, Converter as DoclerConverter, ConverterConfig, DataLab, DoclingServe,
-    LlamaParse, Mistral, PdfOxide, Request, Source, Undoc, Unpdf, Upstage,
-    convert as docler_convert, detect_mime_type, pdf,
+    Converter as DoclerConverter, ConverterConfig, Request, Source, convert as docler_convert,
+    detect_mime_type, pdf,
 };
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -263,36 +262,14 @@ fn pdf_info<'py>(
 /// List all compiled-in converters and their capabilities without reading environment API keys.
 #[pyfunction]
 fn converters<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyList>> {
-    let placeholder_key = "placeholder";
-    let list: Vec<Box<dyn DoclerConverter>> = vec![
-        Box::new(Unpdf),
-        Box::new(PdfOxide),
-        Box::new(Undoc),
-        Box::new(Mistral::new(placeholder_key)),
-        Box::new(AzureDocIntelligence::new(
-            "https://placeholder.cognitiveservices.azure.com",
-            placeholder_key,
-        )),
-        Box::new(DoclingServe::default()),
-        Box::new(DataLab::new(placeholder_key)),
-        Box::new(Upstage::new(placeholder_key)),
-        Box::new(LlamaParse::new(placeholder_key)),
-    ];
-
     let out = PyList::empty(py);
-    for conv in &list {
-        let mimes: Vec<String> = conv.mime_types().into_iter().map(Cow::into_owned).collect();
-        let sample = mimes.first().and_then(|m| conv.capabilities(m));
-
+    for info in docler::builtin_converters() {
         let entry = PyDict::new(py);
-        entry.set_item("name", conv.name().as_ref())?;
-        entry.set_item("mime_types", mimes)?;
-        entry.set_item("remote", sample.as_ref().is_some_and(|c| c.remote))?;
-        entry.set_item("images", sample.as_ref().is_some_and(|c| c.images))?;
-        entry.set_item(
-            "price_per_page_usd",
-            sample.and_then(|c| c.price_per_page_usd),
-        )?;
+        entry.set_item("name", info.name)?;
+        entry.set_item("mime_types", info.mime_types)?;
+        entry.set_item("remote", info.remote)?;
+        entry.set_item("images", info.images)?;
+        entry.set_item("price_per_page_usd", info.price_per_page_usd)?;
         out.append(entry)?;
     }
 

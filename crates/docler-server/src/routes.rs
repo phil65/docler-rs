@@ -9,10 +9,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use bytes::Bytes;
 use docler::{
-    AzureDocIntelligence, Converter, ConverterConfig, DataLab, DoclingServe, Document,
-    DocumentMetadata, Error, LlamaParse, MarkerStyle, Mistral, OcrClassifier, Page, PageUnit,
-    PdfOxide, RenderOptions, Request, Source, Undoc, Unpdf, Upstage, convert, detect_mime_type,
-    pdf,
+    ConverterConfig, Document, DocumentMetadata, Error, MarkerStyle, OcrClassifier, Page, PageUnit,
+    RenderOptions, Request, Source, convert, detect_mime_type, pdf,
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -133,39 +131,16 @@ pub async fn schema() -> Json<Value> {
 
 /// `GET /v1/converters`
 pub async fn list_converters(State(settings): State<Arc<ApiSettings>>) -> Json<Value> {
-    let placeholder_key = "placeholder";
-    let converters: Vec<Box<dyn Converter>> = vec![
-        Box::new(Unpdf),
-        Box::new(PdfOxide),
-        Box::new(Undoc),
-        Box::new(Mistral::new(placeholder_key)),
-        Box::new(AzureDocIntelligence::new(
-            "https://example.invalid",
-            placeholder_key,
-        )),
-        Box::new(DoclingServe::default()),
-        Box::new(DataLab::new(placeholder_key)),
-        Box::new(Upstage::new(placeholder_key)),
-        Box::new(LlamaParse::new(placeholder_key)),
-    ];
-
-    let entries: Vec<Value> = converters
-        .iter()
-        .map(|conv| {
-            let mimes: Vec<String> = conv
-                .mime_types()
-                .into_iter()
-                .map(|m| m.into_owned())
-                .collect();
-            let sample = mimes.first().and_then(|m| conv.capabilities(m));
-            let name = conv.name();
+    let entries: Vec<Value> = docler::builtin_converters()
+        .into_iter()
+        .map(|info| {
             json!({
-                "allowed": settings.converters.allows(&name),
-                "name": name,
-                "mime_types": mimes,
-                "remote": sample.as_ref().is_some_and(|c| c.remote),
-                "images": sample.as_ref().is_some_and(|c| c.images),
-                "price_per_page_usd": sample.and_then(|c| c.price_per_page_usd),
+                "allowed": settings.converters.allows(&info.name),
+                "name": info.name,
+                "mime_types": info.mime_types,
+                "remote": info.remote,
+                "images": info.images,
+                "price_per_page_usd": info.price_per_page_usd,
             })
         })
         .collect();
