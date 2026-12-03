@@ -18,6 +18,9 @@ pub const PAGE_BREAK_TYPE: &str = "page_break";
 pub type CustomMarkerFn = Arc<dyn Fn(&Page, PageUnit) -> String + Send + Sync>;
 
 /// How page boundaries are rendered in Markdown output.
+///
+/// A [`PageUnit::Whole`] document has no boundaries, so `Docler` and `Comment` render no marker
+/// for it (its one page is not a page of the source); `Custom` is always called.
 #[derive(Clone, Default)]
 pub enum MarkerStyle {
     /// `<!-- docler:page_break {"next_page":N} -->` before every page (including page 1).
@@ -120,8 +123,10 @@ pub fn create_image_reference(id: &str, filename: &str) -> String {
 pub fn render_document(doc: &Document, opts: &RenderOptions) -> String {
     let mut parts: Vec<String> = Vec::with_capacity(doc.pages.len() * 2);
 
+    let has_boundaries = doc.unit != PageUnit::Whole;
     for page in &doc.pages {
         let marker = match &opts.markers {
+            MarkerStyle::Docler | MarkerStyle::Comment if !has_boundaries => None,
             MarkerStyle::Docler => {
                 let name = match doc.unit {
                     PageUnit::Slide | PageUnit::Sheet => page.label.as_deref(),
@@ -414,6 +419,44 @@ mod tests {
         assert_eq!(parsed.pages[1].number, 2);
         assert_eq!(parsed.pages[1].label.as_deref(), Some("Daten"));
         assert_eq!(parsed.pages[1].markdown, "# Sheet 2\n\nWorld");
+    }
+
+    #[test]
+    fn whole_documents_render_without_markers_and_round_trip() {
+        let doc = Document {
+            pages: vec![Page {
+                number: 1,
+                label: None,
+                markdown: "# Title\n\nBody".to_owned(),
+                needs_ocr: None,
+                extra: Map::new(),
+            }],
+            images: Vec::new(),
+            unit: PageUnit::Whole,
+            metadata: DocumentMetadata {
+                converter: "test".to_owned(),
+                ..DocumentMetadata::default()
+            },
+        };
+        for markers in [MarkerStyle::Docler, MarkerStyle::Comment, MarkerStyle::None] {
+            let opts = RenderOptions {
+                markers,
+                ..RenderOptions::default()
+            };
+            assert_eq!(doc.markdown(&opts), "# Title\n\nBody");
+        }
+        let custom = RenderOptions {
+            markers: MarkerStyle::Custom(Arc::new(|page, unit| {
+                format!("[{unit:?} {}]", page.number)
+            })),
+            ..RenderOptions::default()
+        };
+        assert_eq!(doc.markdown(&custom), "[Whole 1]\n\n# Title\n\nBody");
+
+        let parsed =
+            Document::from_marked_markdown(&doc.markdown(&RenderOptions::default())).unwrap();
+        assert_eq!(parsed.unit, PageUnit::Whole);
+        assert_eq!(parsed.pages, doc.pages);
     }
 
     #[test]

@@ -138,6 +138,9 @@ Helpers: `Document::markdown(&RenderOptions) -> String`, `page(n)`, `export_dir(
   sorted keys and `ensure_ascii`-style `\uXXXX` escaping, so output equals Python
   `docler.markdown.create_page_break` byte-for-byte and Python chunkers can read it.
 - `MarkerStyle::None`, `MarkerStyle::Comment` (`<!-- page N -->`), `MarkerStyle::Custom(fn)`.
+- A `PageUnit::Whole` document has no boundaries: `Docler` and `Comment` render no marker for
+  it (its markdown is the page's), and parsing marker-free markdown gives a `Whole` document
+  back. `Custom` is always called.
 
 Image references are always `![{id}]({id}.{ext})`; `ExportOptions` can switch to inline data URIs.
 
