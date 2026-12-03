@@ -15,7 +15,15 @@ pub const DEFAULT_TIMEOUT_SECS: u64 = 600;
 
 /// Converters clients may use when `DOCLER_API_CONVERTERS` is not set: the local ones and the
 /// composites. Remote (paid) converters run on the server's API keys, so they are opt-in.
-pub const DEFAULT_CONVERTERS: &[&str] = &["unpdf", "pdf_oxide", "undoc", "hybrid", "router"];
+pub const DEFAULT_CONVERTERS: &[&str] = &[
+    "unpdf",
+    "pdf_oxide",
+    "undoc",
+    "html",
+    "text",
+    "hybrid",
+    "router",
+];
 
 /// Which converter types (`ConverterConfig` tags) clients may request.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,6 +212,21 @@ mod tests {
             ..ApiSettings::default()
         };
         assert!(check_bind("0.0.0.0", &with_token).is_ok());
+    }
+
+    /// Local converters never spend the server's API keys, so the default allows all of them.
+    #[test]
+    fn default_allow_list_covers_every_local_converter() {
+        let default = ConverterAllowList::default();
+        for info in docler::builtin_converters() {
+            assert_eq!(
+                default.allows(&info.name),
+                !info.remote,
+                "`{}` (remote: {}) has the wrong default",
+                info.name,
+                info.remote
+            );
+        }
     }
 
     #[test]

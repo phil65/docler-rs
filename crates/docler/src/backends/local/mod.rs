@@ -1,16 +1,28 @@
+#[cfg(any(feature = "html", feature = "text"))]
+mod embedded_images;
+#[cfg(feature = "html")]
+pub mod html;
 #[cfg(feature = "pdf-inspector")]
 pub mod ocr_classifier;
 #[cfg(feature = "pdf-oxide")]
 pub mod pdf_oxide;
+#[cfg(feature = "text")]
+pub mod text;
+#[cfg(any(feature = "html", feature = "text"))]
+mod text_decode;
 #[cfg(feature = "undoc")]
 pub mod undoc;
 #[cfg(feature = "unpdf")]
 pub mod unpdf;
 
+#[cfg(feature = "html")]
+pub use html::Html;
 #[cfg(feature = "pdf-inspector")]
 pub use ocr_classifier::{OcrClassifier, PageClassification};
 #[cfg(feature = "pdf-oxide")]
 pub use pdf_oxide::PdfOxide;
+#[cfg(feature = "text")]
+pub use text::Text;
 #[cfg(feature = "undoc")]
 pub use undoc::Undoc;
 #[cfg(feature = "unpdf")]

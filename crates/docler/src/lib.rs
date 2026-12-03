@@ -16,8 +16,12 @@ pub mod pdf;
 pub mod pipeline;
 pub mod route;
 
+#[cfg(feature = "html")]
+pub use backends::local::Html;
 #[cfg(feature = "pdf-oxide")]
 pub use backends::local::PdfOxide;
+#[cfg(feature = "text")]
+pub use backends::local::Text;
 #[cfg(feature = "undoc")]
 pub use backends::local::Undoc;
 #[cfg(feature = "unpdf")]

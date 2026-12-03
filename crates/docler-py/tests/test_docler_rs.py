@@ -137,6 +137,36 @@ def test_undoc_pptx_slides() -> None:
     asyncio.run(run())
 
 
+def test_html_and_text_converters() -> None:
+    async def run() -> None:
+        doc = await convert(FIXTURES / "sample.html", {"type": "html"})
+        assert doc.unit == "whole"
+        assert [p.number for p in doc.pages] == [1]
+        assert doc.metadata["title"] == "Sample Report"
+        assert doc.metadata["author"] == "Ada Lovelace"
+        assert "# Quarterly Report" in doc.pages[0].markdown
+        assert "do-not-render" not in doc.pages[0].markdown
+        assert [img.filename for img in doc.images] == ["img-0.png"]
+        assert doc.images[0].data.startswith(b"\x89PNG")
+
+        md = await convert(FIXTURES / "sample.md", {"type": "text"})
+        assert md.unit == "whole"
+        assert "[Logo](<assets/logo.png>)" in md.pages[0].markdown
+
+        # Raw bytes need a MIME type; its charset parameter is honored.
+        latin1 = await convert(
+            "Grüße".encode("latin-1"),
+            {"type": "text"},
+            mime_type="text/plain; charset=iso-8859-1",
+        )
+        assert latin1.pages[0].markdown == "Grüße"
+
+        with pytest.raises(BackendError):
+            await convert("Grüße".encode("latin-1"), {"type": "text"}, mime_type="text/plain")
+
+    asyncio.run(run())
+
+
 def test_invalid_page_selection_raises() -> None:
     async def run() -> None:
         with pytest.raises(InvalidPageSelectionError):
@@ -247,6 +277,8 @@ def test_converters_listing(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "unpdf" in names
     assert "pdf_oxide" in names
     assert "undoc" in names
+    assert "html" in names
+    assert "text" in names
     assert "mistral" in names
 
     for item in items:

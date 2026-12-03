@@ -47,6 +47,8 @@ impl ConverterInfo {
 ///
 /// Remote converters are described with placeholder credentials: this never reads API keys
 /// from the environment and never contacts a service.
+// Every push is behind its own feature gate, so `vec![...]` cannot replace them.
+#[allow(clippy::vec_init_then_push)]
 #[must_use]
 pub fn builtin_converters() -> Vec<ConverterInfo> {
     #[allow(unused_mut)]
@@ -57,6 +59,10 @@ pub fn builtin_converters() -> Vec<ConverterInfo> {
     list.push(Box::new(crate::PdfOxide));
     #[cfg(feature = "undoc")]
     list.push(Box::new(crate::Undoc));
+    #[cfg(feature = "html")]
+    list.push(Box::new(crate::Html));
+    #[cfg(feature = "text")]
+    list.push(Box::new(crate::Text));
     #[cfg(any(
         feature = "datalab",
         feature = "upstage",

@@ -60,6 +60,8 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 | `pdf-oxide` | `PdfOxide` | local PDF | `pdf_oxide 0.3.78` (MIT/Apache-2.0) — ~141 crates in its tree, the heaviest local backend |
 | `pdf-inspector` | `OcrClassifier` (not a converter) | per-page "needs OCR" classifier for `HybridPdf` and `docler info` | `pdf-inspector 1.27` (MIT) — default features are empty; never enable `ocr` (pulls ort/pdfium) |
 | `undoc` | `Undoc` | local Office: docx/xlsx/pptx/doc/xls/ppt | `undoc 0.30` (MIT) — `default-features = false` + the format features |
+| `html` | `Html` | local HTML / XHTML | `htmd 0.7` (Apache-2.0) + `encoding_rs 0.8` — 27 crates together |
+| `text` | `Text` | local plain text / Markdown (passthrough) | `encoding_rs 0.8` |
 | `datalab` | `DataLab` | remote | `reqwest` |
 | `upstage` | `Upstage` | remote | `reqwest` |
 | `docling-serve` | `DoclingServe` | remote (self-hosted `docling-serve` v1) | `reqwest` |
@@ -70,7 +72,8 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 | `config` | serde config + JSON schema | — | `serde`, `schemars` |
 | `local` / `remote` / `all` | bundles | — | — |
 
-Default features: `unpdf`, `undoc`, `config` (`local` = those plus `pdf-oxide` and `pdf-inspector`).
+Default features: `unpdf`, `undoc`, `html`, `text`, `config` (`local` = those plus `pdf-oxide`
+and `pdf-inspector`).
 
 ---
 
@@ -265,6 +268,20 @@ decrypts first (step 2).
 | `Unpdf` | PDF | `parse_bytes_with_options` → `Document.pages[i].number` (1-based) and `Page.images`; render each page; selection via `RenderOptions::with_page_list`, password via `ParseOptions::with_password` | yes |
 | `PdfOxide` | PDF | `PdfDocument::from_bytes`, `to_markdown(page_index, &ConversionOptions)` per page (0-based index), `extract_images(page_index)`, `authenticate(password)` | yes |
 | `Undoc` | docx, xlsx, pptx, doc, xls, ppt | walk `undoc::Document.sections` (one per slide/sheet, with `name`) instead of parsing `<!-- slide N: … -->` comments; for docx/doc split at `Block::PageBreak` (`PageUnit::ExplicitBreak`) | yes (`Document.resources`) |
+| `Html` | html, xhtml | none: one `PageUnit::Whole` page. `htmd` with `head`/`script`/`style`/`template`/`noscript` skipped; `<title>` and `<meta name="author">` become metadata | `data:` URIs |
+| `Text` | txt, md | none: one `PageUnit::Whole` page, text passed through | `data:` URIs |
+
+`Html` and `Text` share two rules (`backends/local/text_decode.rs`, `embedded_images.rs`):
+
+- **Encoding:** BOM, then the MIME `charset` parameter, then (HTML only) a `<meta>` declaration in
+  the first 1024 bytes; otherwise UTF-8. Undeclared non-UTF-8 HTML falls back to `windows-1252`
+  (the HTML standard's default), undeclared non-UTF-8 text is an error. Malformed bytes in the
+  chosen encoding are an error, never replaced. The encoding used is in `metadata.extra.encoding`.
+- **Image references:** the pipeline only accepts scheme-less image targets that name an
+  extracted image, and a text source's relative targets (`logo.png`) point at files docler never
+  receives. So `data:image/...;base64` URIs become extracted images (their alt text without
+  images), scheme-less targets become links (`[logo](<logo.png>)`, alt text inside a link), and
+  targets with a URL scheme stay.
 
 ### 6.1 Local PDF evaluation (2026-12-02)
 
@@ -345,7 +362,7 @@ the crate alone. For comparison: `pdfboss-output` 21, `undoc` 43, `unpdf` (no de
 ```rust
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ConverterConfig {
-    Unpdf(UnpdfConfig), PdfOxide(..), Undoc(..),
+    Unpdf(UnpdfConfig), PdfOxide(..), Undoc(..), Html(..), Text(..),
     Datalab(..), Upstage(..), DoclingServe(..), Mistral(..), Azure(..), Llamaparse(..),
     Hybrid { text: Box<ConverterConfig>, ocr: Box<ConverterConfig>, ocr_reasons: Vec<String> },
     Router { routes: Vec<Route> },
@@ -353,7 +370,7 @@ pub enum ConverterConfig {
 impl ConverterConfig { pub fn build(&self) -> Result<Arc<dyn Converter>>; }
 ```
 
-Tags are `unpdf`, `pdf_oxide`, `undoc`, `datalab`, `upstage`, `docling_serve`, `mistral`,
+Tags are `unpdf`, `pdf_oxide`, `undoc`, `html`, `text`, `datalab`, `upstage`, `docling_serve`, `mistral`,
 `azure`, `llamaparse`, `hybrid`, `router`. Secrets are `SecretString`, never serialized back.
 `schemars` gives a JSON schema for the CLI and for embedding apps.
 

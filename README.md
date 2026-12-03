@@ -1,6 +1,7 @@
 # `docler`
 
-A unified async Rust library and CLI for converting documents (PDF, Office, images, HTML) into
+A unified async Rust library and CLI for converting documents (PDF, Office, HTML, Markdown, plain
+text, and images via OCR) into
 Markdown **with real page, slide, and sheet boundaries**.
 
 - **Pages are data, not string markers:** converters return `Vec<Page>` with 1-based source page
@@ -17,7 +18,7 @@ Markdown **with real page, slide, and sheet boundaries**.
 
 ## Backends
 
-Every backend is gated behind a Cargo feature (`default = ["unpdf", "undoc", "config"]`,
+Every backend is gated behind a Cargo feature (`default = ["unpdf", "undoc", "html", "text", "config"]`,
 `local`, `remote`, `all`):
 
 | Backend | Feature | Kind | Page Unit | Native Selection | Images | Price / Page |
@@ -25,6 +26,8 @@ Every backend is gated behind a Cargo feature (`default = ["unpdf", "undoc", "co
 | `Unpdf` | `unpdf` | Local | `PdfPage` | Yes | Yes | Free |
 | `PdfOxide` | `pdf-oxide` | Local | `PdfPage` | Yes | Yes | Free |
 | `Undoc` | `undoc` | Local | `ExplicitBreak` / `Slide` / `Sheet` | Pipeline filter | Yes | Free |
+| `Html` | `html` | Local | `Whole` | Pipeline filter | `data:` URIs | Free |
+| `Text` | `text` | Local | `Whole` | Pipeline filter | `data:` URIs | Free |
 | `Mistral` | `mistral` | Remote | `PdfPage` / `Whole` | Yes (0-based) | Yes | \$0.001 |
 | `DataLab` | `datalab` | Remote | `PdfPage` / Office / `Whole` | Yes (0-based) | Yes | \$0.0015 |
 | `LlamaParse` | `llamaparse` | Remote | `PdfPage` / Office / `Whole` | Yes (0-based) | Yes | \$0.0045 |
@@ -42,6 +45,13 @@ and Azure varies by model/region).*
 > `needs_ocr = true` and `ocr_reason = None`. Under the default `ocr_reasons = ["scanned"]`, both
 > `"scanned"` and unlabelled empty-text pages route to the OCR backend, while heuristic warnings
 > like `"suspected_garbled_text"` stay on the local text converter unless explicitly opted in.
+
+> **Note on `Html` and `Text`:** HTML has no pages, so both return one `Whole` page. The
+> encoding comes from a BOM, the MIME `charset` parameter (`text/plain; charset=latin1`) or, for
+> HTML, a `<meta charset>`; otherwise the input must be UTF-8 (HTML falls back to
+> `windows-1252`). Bytes that don't decode are an error, never silently replaced. `data:` URI
+> images become extracted images; relative image references (`logo.png`) point at files that
+> are not part of the input, so they become links (`[logo](<logo.png>)`).
 
 ## Quick Start (Library)
 
@@ -70,7 +80,7 @@ async fn main() -> docler::Result<()> {
 
 ```rust
 use std::sync::Arc;
-use docler::{Converter, HybridPdf, Mistral, Router, Undoc, Unpdf};
+use docler::{Converter, HybridPdf, Html, Mistral, Router, Text, Undoc, Unpdf};
 
 let pdf: Arc<dyn Converter> = Arc::new(HybridPdf::new(
     Arc::new(Unpdf),
@@ -80,7 +90,10 @@ let office: Arc<dyn Converter> = Arc::new(Undoc);
 
 let router = Router::new()
     .route("application/pdf", pdf)
-    .route("application/*", office);
+    .route("application/xhtml+xml", Arc::new(Html))
+    .route("application/*", office)
+    .route("text/html", Arc::new(Html))
+    .route("text/*", Arc::new(Text));
 ```
 
 ### Serializable Config (`feature = "config"`)
@@ -106,6 +119,7 @@ docler info document.pdf
 # Convert with a built-in converter or JSON config file
 docler convert document.pdf -c unpdf --pages 1-3 --markers docler
 docler convert deck.pptx -c undoc --export-dir ./out
+docler convert page.html -c html
 docler convert scan.pdf -c config.json --json
 
 # List compiled-in converters and print ConverterConfig JSON Schema
@@ -130,7 +144,7 @@ Security defaults:
 - Clients cannot set `base_url` or `endpoint` in `/v1/convert` converter configs (`400 Bad Request`).
 - Clients may only use the converters in `DOCLER_API_CONVERTERS` (comma-separated config types,
   `*` for all; checked inside `hybrid` and `router` too, `403` otherwise). The default is
-  `unpdf,pdf_oxide,undoc,hybrid,router`: remote converters run on the server's API keys, so they
+  `unpdf,pdf_oxide,undoc,html,text,hybrid,router`: remote converters run on the server's API keys, so they
   are opt-in. `GET /v1/converters` reports an `allowed` flag per converter.
 - At most `DOCLER_API_MAX_CONCURRENT` conversions run at once (default: number of CPUs); further
   requests wait. Waiting, upload and conversion share `DOCLER_API_TIMEOUT_SECS` (default `600`,
@@ -145,7 +159,7 @@ docker run -p 8000:8000 -e DOCLER_API_TOKEN=change-me ghcr.io/phil65/docler-rs/d
 ```
 
 Allow a paid backend by passing its key and adding it to the list, e.g.
-`-e MISTRAL_API_KEY=... -e DOCLER_API_CONVERTERS=unpdf,undoc,hybrid,mistral`.
+`-e MISTRAL_API_KEY=... -e DOCLER_API_CONVERTERS=unpdf,undoc,html,text,hybrid,mistral`.
 The [Dockerfile](Dockerfile), [compose.yml](compose.yml) (reads `.env`) and
 [publish workflow](.github/workflows/publish_docker.yml) are in the repo.
 

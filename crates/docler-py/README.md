@@ -60,6 +60,8 @@ are rejected with `ConfigError`.
 {"type": "unpdf"}
 {"type": "pdf_oxide"}
 {"type": "undoc"}  # .docx, .xlsx, .pptx, .doc, .xls, .ppt
+{"type": "html"}   # .html, .xhtml (one "whole" page; title/author in metadata)
+{"type": "text"}   # .txt, .md passed through (raw bytes: mime_type="text/plain; charset=...")
 
 # Remote OCR converters (read env vars by default, or pass "api_key" explicitly)
 {"type": "mistral"}                          # MISTRAL_API_KEY
@@ -81,6 +83,8 @@ are rejected with `ConfigError`.
     "routes": [
         {"pattern": "application/pdf", "converter": {"type": "unpdf"}},
         {"pattern": "application/*", "converter": {"type": "undoc"}},
+        {"pattern": "text/html", "converter": {"type": "html"}},
+        {"pattern": "text/*", "converter": {"type": "text"}},
     ],
 }
 ```

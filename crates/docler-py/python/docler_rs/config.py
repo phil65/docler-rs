@@ -60,6 +60,18 @@ class UndocConfig(_ConfigBase):
     type: Literal["undoc"] = "undoc"
 
 
+class HtmlConfig(_ConfigBase):
+    """Local pure-Rust HTML converter backed by `htmd`."""
+
+    type: Literal["html"] = "html"
+
+
+class TextConfig(_ConfigBase):
+    """Local plain text and Markdown converter (passes the text through)."""
+
+    type: Literal["text"] = "text"
+
+
 class DataLabConfig(_ConfigBase):
     """Remote DataLab Marker API converter."""
 
@@ -151,6 +163,8 @@ ConverterConfig: TypeAlias = Annotated[
     UnpdfConfig
     | PdfOxideConfig
     | UndocConfig
+    | HtmlConfig
+    | TextConfig
     | DataLabConfig
     | UpstageConfig
     | DoclingServeConfig
@@ -171,12 +185,14 @@ __all__ = [
     "ConverterConfig",
     "DataLabConfig",
     "DoclingServeConfig",
+    "HtmlConfig",
     "HybridConfig",
     "LlamaParseConfig",
     "MistralConfig",
     "PdfOxideConfig",
     "RouteConfig",
     "RouterConfig",
+    "TextConfig",
     "UndocConfig",
     "UnpdfConfig",
     "UpstageConfig",

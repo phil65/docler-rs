@@ -101,6 +101,16 @@ mock tests.
 
 ---
 
+## Phase 7: Text formats (v0.3)
+
+- [x] `Html` (`htmd`): one `Whole` page, title/author metadata, scripts/styles/head skipped.
+- [x] `Text`: plain text and Markdown passthrough as one `Whole` page.
+- [x] Shared: charset detection (BOM, MIME `charset`, HTML `<meta>`; never lossy) and image
+      references kept within the pipeline contract (`data:` URIs extracted, relative targets as
+      links).
+- [x] Both in the default features, the CLI, the server's default allow-list and the Python
+      config models.
+
 ## Later (v0.2+)
 
 - `pdfboss-output` as a light text-only PDF backend (21 crates; no images).

@@ -69,6 +69,18 @@ pub struct PdfOxideConfig {}
 #[serde(deny_unknown_fields)]
 pub struct UndocConfig {}
 
+/// Configuration for the local [`crate::Html`] HTML converter.
+#[cfg(feature = "html")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct HtmlConfig {}
+
+/// Configuration for the local [`crate::Text`] plain text / Markdown converter.
+#[cfg(feature = "text")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TextConfig {}
+
 /// Configuration for the remote [`crate::DataLab`] converter.
 #[cfg(feature = "datalab")]
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -289,6 +301,12 @@ pub enum ConverterConfig {
     /// Local pure-Rust Microsoft Office converter backed by `undoc`.
     #[cfg(feature = "undoc")]
     Undoc(UndocConfig),
+    /// Local pure-Rust HTML converter backed by `htmd`.
+    #[cfg(feature = "html")]
+    Html(HtmlConfig),
+    /// Local plain text and Markdown converter (passes the text through).
+    #[cfg(feature = "text")]
+    Text(TextConfig),
     /// Remote DataLab Marker API converter.
     #[cfg(feature = "datalab")]
     Datalab(DataLabConfig),
@@ -341,6 +359,12 @@ impl ConverterConfig {
 
             #[cfg(feature = "undoc")]
             Self::Undoc(_) => Ok(Arc::new(crate::Undoc::new())),
+
+            #[cfg(feature = "html")]
+            Self::Html(_) => Ok(Arc::new(crate::Html::new())),
+
+            #[cfg(feature = "text")]
+            Self::Text(_) => Ok(Arc::new(crate::Text::new())),
 
             #[cfg(feature = "datalab")]
             Self::Datalab(cfg) => {

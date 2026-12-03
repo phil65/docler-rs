@@ -176,3 +176,182 @@ async fn undoc_converts_docx_pptx_and_xlsx_with_real_boundaries() {
         "expected Python-compatible escaped sheet marker, got:\n{md}"
     );
 }
+
+#[cfg(feature = "html")]
+#[tokio::test]
+async fn html_converts_to_one_whole_page_with_metadata_and_images() {
+    let conv = docler::Html;
+    let src = Source::from_path(fixture_path("sample.html")).unwrap();
+    assert_eq!(src.mime_type, "text/html");
+
+    let doc = convert(&conv, src.clone(), &Request::default())
+        .await
+        .unwrap();
+    assert_eq!(doc.unit, PageUnit::Whole);
+    assert_eq!(doc.pages.len(), 1);
+    assert_eq!(doc.pages[0].number, 1);
+    assert_eq!(doc.metadata.converter, "html");
+    assert_eq!(doc.metadata.page_count, Some(1));
+    assert_eq!(doc.metadata.title.as_deref(), Some("Sample Report"));
+    assert_eq!(doc.metadata.author.as_deref(), Some("Ada Lovelace"));
+    assert_eq!(doc.metadata.extra["encoding"], "UTF-8");
+
+    let md = &doc.pages[0].markdown;
+    assert!(md.contains("# Quarterly Report"), "{md}");
+    assert!(md.contains("**12%**"), "{md}");
+    assert!(
+        md.contains("[details](https://example.org/details)"),
+        "{md}"
+    );
+    assert!(md.contains("Grüße 1"), "{md}");
+    for leaked in [
+        "color: red",
+        "do-not-render",
+        "enable JavaScript",
+        "Sample   Report",
+    ] {
+        assert!(!md.contains(leaked), "`{leaked}` leaked into {md}");
+    }
+
+    // The data URI became an extracted image, the relative reference a link.
+    assert_eq!(doc.images.len(), 1);
+    assert_eq!(doc.images[0].mime_type, "image/png");
+    assert_eq!(doc.images[0].page, Some(1));
+    assert!(md.contains("![Growth chart](img-0.png)"), "{md}");
+    assert!(md.contains("[Company logo](<images/logo.png>)"), "{md}");
+
+    // Without images, the data URI becomes its alt text.
+    let no_images = convert(&conv, src.clone(), &Request::default().with_images(false))
+        .await
+        .unwrap();
+    assert!(no_images.images.is_empty());
+    assert!(!no_images.pages[0].markdown.contains("img-0"));
+    assert!(no_images.pages[0].markdown.contains("Growth chart"));
+
+    // A whole document has exactly page 1.
+    let first = convert(&conv, src.clone(), &Request::pages("1").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(first.pages.len(), 1);
+    let err = convert(&conv, src, &Request::pages("2").unwrap())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            err,
+            Error::InvalidPageSelection {
+                page_count: Some(1),
+                ..
+            }
+        ),
+        "{err:?}"
+    );
+}
+
+#[cfg(feature = "html")]
+#[tokio::test]
+async fn html_honors_declared_legacy_charsets_and_xhtml() {
+    let conv = docler::Html;
+
+    // `<meta charset>` declaration.
+    let src = Source::from_bytes(
+        b"<html><head><meta charset=windows-1251></head><body><p>\xCF\xF0\xE8\xE2\xE5\xF2</p></body></html>"
+            .to_vec(),
+        "text/html",
+    );
+    let doc = convert(&conv, src, &Request::default()).await.unwrap();
+    assert_eq!(doc.pages[0].markdown, "Привет");
+    assert_eq!(doc.metadata.extra["encoding"], "windows-1251");
+
+    // MIME `charset` parameter (capabilities ignore parameters).
+    let src = Source::from_bytes(
+        b"<p>Gr\xFC\xDFe</p>".to_vec(),
+        "Text/HTML; charset=ISO-8859-1",
+    );
+    let doc = convert(&conv, src, &Request::default()).await.unwrap();
+    assert_eq!(doc.pages[0].markdown, "Grüße");
+
+    let src = Source::from_bytes(
+        br#"<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><h2>X</h2></body></html>"#
+            .to_vec(),
+        "application/xhtml+xml",
+    );
+    let doc = convert(&conv, src, &Request::default()).await.unwrap();
+    assert!(
+        doc.pages[0].markdown.contains("## X"),
+        "{:?}",
+        doc.pages[0].markdown
+    );
+
+    let pdf = Source::from_bytes(b"%PDF-1.7".to_vec(), "application/pdf");
+    let err = convert(&conv, pdf, &Request::default()).await.unwrap_err();
+    assert!(matches!(err, Error::Unsupported { .. }), "{err:?}");
+}
+
+#[cfg(feature = "text")]
+#[tokio::test]
+async fn text_passes_markdown_and_plain_text_through() {
+    let conv = docler::Text;
+
+    let src = Source::from_path(fixture_path("sample.md")).unwrap();
+    assert_eq!(src.mime_type, "text/markdown");
+    let doc = convert(&conv, src, &Request::default()).await.unwrap();
+    assert_eq!(doc.unit, PageUnit::Whole);
+    assert_eq!(doc.metadata.converter, "text");
+    assert!(doc.images.is_empty());
+    let md = &doc.pages[0].markdown;
+    let original = std::fs::read_to_string(fixture_path("sample.md")).unwrap();
+    // Only the relative image reference changes (into a link); the badge has a URL and the
+    // images in code are not images, so both stay literal.
+    let expected = original.replace("![Logo](assets/logo.png)", "[Logo](<assets/logo.png>)");
+    assert_eq!(md, &expected);
+
+    let src = Source::from_path(fixture_path("sample.txt")).unwrap();
+    assert_eq!(src.mime_type, "text/plain");
+    let doc = convert(&conv, src, &Request::default()).await.unwrap();
+    assert_eq!(
+        doc.pages[0].markdown,
+        "Plain text with a tab\tand Umlaut: ä\n"
+    );
+    assert_eq!(doc.metadata.extra["encoding"], "UTF-8");
+
+    // Undeclared non-UTF-8 is refused, a declared charset is honored.
+    let latin1 = b"Gr\xFC\xDFe".to_vec();
+    let err = convert(
+        &conv,
+        Source::from_bytes(latin1.clone(), "text/plain"),
+        &Request::default(),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, Error::Backend { .. }), "{err:?}");
+    let doc = convert(
+        &conv,
+        Source::from_bytes(latin1, "text/plain; charset=latin1"),
+        &Request::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(doc.pages[0].markdown, "Grüße");
+}
+
+#[cfg(all(feature = "html", feature = "text", feature = "unpdf"))]
+#[tokio::test]
+async fn router_dispatches_html_text_and_pdf() {
+    use std::sync::Arc;
+
+    let router = docler::Router::new()
+        .route("application/pdf", Arc::new(docler::Unpdf))
+        .route("text/html", Arc::new(docler::Html))
+        .route("text/*", Arc::new(docler::Text));
+    for (name, converter) in [
+        ("sample.html", "html"),
+        ("sample.md", "text"),
+        ("sample.txt", "text"),
+        ("pdf_sample.pdf", "unpdf"),
+    ] {
+        let src = Source::from_path(fixture_path(name)).unwrap();
+        let doc = convert(&router, src, &Request::default()).await.unwrap();
+        assert_eq!(doc.metadata.converter, converter, "{name}");
+    }
+}
