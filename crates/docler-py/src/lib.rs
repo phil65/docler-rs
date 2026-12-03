@@ -125,7 +125,10 @@ fn build_request(
 }
 
 /// Reusable async document converter built from a config model, dict, or JSON string.
-#[pyclass(frozen, name = "Converter", module = "docler_rs")]
+///
+/// Its `convert` needs a running event loop when called. The public `docler_rs.Converter`
+/// subclasses it with an `async def convert`, so calling and awaiting can happen apart.
+#[pyclass(frozen, subclass, name = "Converter", module = "docler_rs._docler_rs")]
 pub struct PyConverter {
     inner: Arc<dyn DoclerConverter>,
 }

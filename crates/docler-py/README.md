@@ -4,7 +4,8 @@ Async Python bindings for [`docler`](https://github.com/phil65/docler-rs) — co
 and image documents to Markdown **with real page, slide, and sheet boundaries**.
 
 All conversions run on Rust's Tokio runtime without blocking the Python `asyncio` event loop or
-holding the GIL, so `asyncio.gather(...)` converts documents concurrently.
+holding the GIL, so `asyncio.gather(...)` converts documents concurrently. `convert`,
+`Converter.convert` and `pdf_info` are ordinary coroutines: `asyncio.run(convert("a.pdf"))` works.
 
 ## Installation
 

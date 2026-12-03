@@ -191,6 +191,27 @@ def test_calamine_and_csv_converters() -> None:
     asyncio.run(run())
 
 
+def test_calls_are_coroutines_usable_with_asyncio_run() -> None:
+    import inspect
+
+    pdf = FIXTURES / "pdf_sample_page_nums.pdf"
+    # Calling does no work and needs no event loop: the result is a plain coroutine.
+    coro = convert(pdf, pages="1")
+    assert inspect.iscoroutine(coro)
+    doc = asyncio.run(coro)
+    assert [p.number for p in doc.pages] == [1]
+
+    conv = Converter({"type": "unpdf"})
+    assert isinstance(conv, Converter)
+    assert "unpdf" in repr(conv)
+    assert len(asyncio.run(conv.convert(pdf))) == 3
+    assert asyncio.run(pdf_info(pdf))["page_count"] == 3
+
+    # Errors surface when awaited, like any coroutine.
+    with pytest.raises(UnsupportedError):
+        asyncio.run(convert(b"plain", mime_type="text/x-unknown"))
+
+
 def test_invalid_page_selection_raises() -> None:
     async def run() -> None:
         with pytest.raises(InvalidPageSelectionError):
