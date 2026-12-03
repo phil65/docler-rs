@@ -87,7 +87,10 @@ jobs:
           working-directory: ${{ env.PACKAGE_DIR }}
           target: x64
           args: --release --out dist -i python3.14
-          sccache: "true"
+          # No sccache on Windows: it starts rustc with the full argument list, and the
+          # `-L dependency=...` paths exceed the command-line limit (os error 206); cargo
+          # itself falls back to an argument file, sccache doesn't.
+          sccache: "false"
 
       - name: Upload wheel
         uses: actions/upload-artifact@v7
