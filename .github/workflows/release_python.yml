@@ -119,16 +119,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            artifact: wheels-linux-x86_64
-          - os: ubuntu-24.04-arm
-            artifact: wheels-linux-aarch64
-          - os: macos-latest
-            artifact: wheels-macos-aarch64
-          - os: windows-latest
-            artifact: wheels-windows-x64
+        # `platform` must be a real axis: `include` entries whose keys are not matrix axes are
+        # merged into every combination (the last one wins), so all jobs would test one wheel.
+        platform: [linux-x86_64, linux-aarch64, macos-aarch64, windows-x64]
         python: ["3.14", "3.15"]
+        include:
+          - platform: linux-x86_64
+            os: ubuntu-24.04
+          - platform: linux-aarch64
+            os: ubuntu-24.04-arm
+          - platform: macos-aarch64
+            os: macos-latest
+          - platform: windows-x64
+            os: windows-latest
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -139,7 +142,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: ${{ matrix.artifact }}
+          name: wheels-${{ matrix.platform }}
           path: wheelhouse
 
       - name: Install wheel and run tests
