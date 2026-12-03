@@ -1,0 +1,401 @@
+//! The `docler` command line: shared by the `docler` binary and the Python package's
+//! `docler-rs` / `docler` console scripts ([`main_from_args`]).
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use docler::{
+    AzureDocIntelligence, Calamine, Converter, ConverterConfig, Csv, DataLab, DoclingServe,
+    Document, ExportOptions, Html, LlamaParse, MarkerStyle, Mistral, OcrClassifier, PdfOxide,
+    RenderOptions, Request, Source, Text, Undoc, Unpdf, Upstage, convert, pdf,
+};
+
+#[derive(Parser)]
+#[command(name = "docler", version, about = "Document-to-Markdown converter")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum MarkerArg {
+    Docler,
+    Comment,
+    None,
+}
+
+#[derive(Args)]
+struct ConvertArgs {
+    /// One or more input document paths.
+    #[arg(required = true)]
+    paths: Vec<PathBuf>,
+    /// Converter short name or path to a JSON `ConverterConfig` file.
+    #[arg(short = 'c', long = "converter", default_value = "unpdf")]
+    converter: String,
+    /// 1-based page selection (e.g. `1-3,5,8-`).
+    #[arg(long)]
+    pages: Option<String>,
+    /// PDF password.
+    #[arg(long)]
+    password: Option<String>,
+    /// Skip image extraction.
+    #[arg(long)]
+    no_images: bool,
+    /// Write output to a file instead of stdout.
+    #[arg(short = 'o', long)]
+    output: Option<PathBuf>,
+    /// Export `document.md` and extracted images to a directory.
+    #[arg(long, conflicts_with = "output")]
+    export_dir: Option<PathBuf>,
+    /// Page marker style in rendered Markdown.
+    #[arg(long, value_enum, default_value_t = MarkerArg::Docler)]
+    markers: MarkerArg,
+    /// Output full `Document` JSON instead of Markdown.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Inspect a file's MIME type and (for PDFs) page count, encryption, and per-page OCR status.
+    Info {
+        path: PathBuf,
+        #[arg(long)]
+        password: Option<String>,
+    },
+    /// Convert one or more documents to Markdown (or JSON).
+    Convert(ConvertArgs),
+    /// List compiled-in converters, their capabilities, and supported MIME types.
+    Converters,
+    /// Print the JSON Schema for `ConverterConfig`.
+    Schema,
+    /// Run the HTTP API server (`/v1/convert`, `/v1/pdf/metadata`, `/v1/converters`, `/v1/schema`).
+    #[cfg(feature = "serve")]
+    Serve {
+        /// Address to bind (`127.0.0.1` by default; non-loopback requires `DOCLER_API_TOKEN`).
+        #[arg(long, default_value = "127.0.0.1")]
+        host: String,
+        /// TCP port to listen on.
+        #[arg(long, default_value_t = 8000)]
+        port: u16,
+    },
+}
+
+fn resolve_converter(spec: &str) -> Result<Arc<dyn Converter>, String> {
+    if spec.ends_with(".json") || Path::new(spec).is_file() {
+        let raw = std::fs::read_to_string(spec)
+            .map_err(|e| format!("failed to read config `{spec}`: {e}"))?;
+        let cfg: ConverterConfig = serde_json::from_str(&raw)
+            .map_err(|e| format!("failed to parse config `{spec}`: {e}"))?;
+        return cfg
+            .build()
+            .map_err(|e| format!("failed to build converter from `{spec}`: {e}"));
+    }
+
+    match spec {
+        "unpdf" => Ok(Arc::new(Unpdf)),
+        "pdf_oxide" | "pdf-oxide" => Ok(Arc::new(PdfOxide)),
+        "undoc" => Ok(Arc::new(Undoc)),
+        "html" => Ok(Arc::new(Html)),
+        "text" => Ok(Arc::new(Text)),
+        "calamine" => Ok(Arc::new(Calamine)),
+        "csv" => Ok(Arc::new(Csv::new())),
+        "mistral" => Mistral::from_env()
+            .map(|c| Arc::new(c) as Arc<dyn Converter>)
+            .map_err(|e| e.to_string()),
+        "azure" => AzureDocIntelligence::from_env()
+            .map(|c| Arc::new(c) as Arc<dyn Converter>)
+            .map_err(|e| e.to_string()),
+        "docling_serve" | "docling-serve" => Ok(Arc::new(DoclingServe::default())),
+        "datalab" => DataLab::from_env()
+            .map(|c| Arc::new(c) as Arc<dyn Converter>)
+            .map_err(|e| e.to_string()),
+        "upstage" => Upstage::from_env()
+            .map(|c| Arc::new(c) as Arc<dyn Converter>)
+            .map_err(|e| e.to_string()),
+        "llamaparse" => LlamaParse::from_env()
+            .map(|c| Arc::new(c) as Arc<dyn Converter>)
+            .map_err(|e| e.to_string()),
+        other => Err(format!(
+            "unknown converter `{other}` (available: unpdf, pdf_oxide, undoc, html, text, calamine, csv, mistral, azure, \
+             docling_serve, datalab, upstage, llamaparse; or a JSON config file)"
+        )),
+    }
+}
+
+/// Run the CLI with `args` (the first one is the program name) and return the process exit
+/// code: 0 on success, 1 on a failed command, clap's code for usage errors (2) and for
+/// `--help` / `--version` (0).
+pub fn main_from_args<I, T>(args: I) -> i32
+where
+    I: IntoIterator<Item = T>,
+    T: Into<std::ffi::OsString> + Clone,
+{
+    let cli = match Cli::try_parse_from(args) {
+        Ok(cli) => cli,
+        Err(err) => {
+            // Help and version go to stdout with exit code 0, usage errors to stderr.
+            let _ = err.print();
+            return err.exit_code();
+        }
+    };
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(err) => {
+            eprintln!("Error: failed to start the async runtime: {err}");
+            return 1;
+        }
+    };
+    match runtime.block_on(run(cli)) {
+        Ok(()) => 0,
+        Err(err) => {
+            eprintln!("Error: {err}");
+            1
+        }
+    }
+}
+
+async fn run(cli: Cli) -> Result<(), String> {
+    match cli.command {
+        Command::Info { path, password } => run_info(&path, password.as_deref()).await,
+        Command::Convert(args) => run_convert(args).await,
+        Command::Converters => {
+            run_converters();
+            Ok(())
+        }
+        Command::Schema => run_schema(),
+        #[cfg(feature = "serve")]
+        Command::Serve { host, port } => {
+            tracing_subscriber::fmt()
+                .with_env_filter(
+                    tracing_subscriber::EnvFilter::try_from_default_env()
+                        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
+                )
+                // No color codes when the log goes to a file or a container log.
+                .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
+                .init();
+            let settings = docler_server::ApiSettings::from_env();
+            docler_server::serve(&host, port, settings).await
+        }
+    }
+}
+
+async fn run_info(path: &Path, password: Option<&str>) -> Result<(), String> {
+    let src = Source::from_path(path).map_err(|e| e.to_string())?;
+    println!("MIME: {}", src.mime_type);
+    println!("Size: {} bytes", src.data.len());
+    if src.mime_type == "application/pdf" {
+        let info = pdf::inspect_pdf(&src.data, password).map_err(|e| e.to_string())?;
+        println!("Pages: {}", info.page_count);
+        println!("Encrypted: {}", info.is_encrypted);
+        if let Some(title) = info.title {
+            println!("Title: {title}");
+        }
+        if let Some(author) = info.author {
+            println!("Author: {author}");
+        }
+
+        let pdf_bytes = if info.is_encrypted {
+            pdf::decrypt_pdf(&src.data, password).map_err(|e| e.to_string())?
+        } else {
+            src.data
+        };
+        let classifier = OcrClassifier::new();
+        let pages = classifier
+            .classify(pdf_bytes, None)
+            .await
+            .map_err(|e| e.to_string())?;
+        let ocr_pages: Vec<String> = pages
+            .iter()
+            .filter(|p| p.needs_ocr)
+            .map(|p| match &p.ocr_reason {
+                Some(reason) => format!("{} ({reason})", p.page),
+                None => p.page.to_string(),
+            })
+            .collect();
+        if ocr_pages.is_empty() {
+            println!("Needs OCR: none");
+        } else {
+            println!("Needs OCR: {}", ocr_pages.join(", "));
+        }
+    }
+    Ok(())
+}
+
+async fn run_convert(args: ConvertArgs) -> Result<(), String> {
+    let conv = resolve_converter(&args.converter)?;
+    let mut req = match args.pages {
+        Some(spec) => Request::pages(&spec).map_err(|e| e.to_string())?,
+        None => Request::default(),
+    };
+    if let Some(pw) = args.password {
+        req = req.with_password(pw);
+    }
+    if args.no_images {
+        req = req.with_images(false);
+    }
+
+    let mut docs: Vec<(&Path, Document)> = Vec::with_capacity(args.paths.len());
+    for path in &args.paths {
+        let src = Source::from_path(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let doc = convert(conv.as_ref(), src, &req)
+            .await
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        docs.push((path.as_path(), doc));
+    }
+
+    let marker_style = match args.markers {
+        MarkerArg::Docler => MarkerStyle::Docler,
+        MarkerArg::Comment => MarkerStyle::Comment,
+        MarkerArg::None => MarkerStyle::None,
+    };
+    let render_opts = RenderOptions {
+        markers: marker_style,
+        ..RenderOptions::default()
+    };
+
+    if let Some(dir) = args.export_dir {
+        let export_opts = ExportOptions {
+            render: render_opts,
+            ..ExportOptions::default()
+        };
+        if docs.len() == 1 {
+            docs[0]
+                .1
+                .export_dir(&dir, &export_opts)
+                .map_err(|e| e.to_string())?;
+        } else {
+            let mut used = HashSet::with_capacity(docs.len());
+            for (path, doc) in &docs {
+                let subdir = dir.join(unique_subdir_name(path, &mut used));
+                doc.export_dir(&subdir, &export_opts)
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+        }
+    } else if args.json {
+        let text = if docs.len() == 1 {
+            serde_json::to_string_pretty(&docs[0].1).map_err(|e| e.to_string())?
+        } else {
+            let only_docs: Vec<&Document> = docs.iter().map(|(_, d)| d).collect();
+            serde_json::to_string_pretty(&only_docs).map_err(|e| e.to_string())?
+        };
+        write_output(args.output, &text)?;
+    } else {
+        let md = if docs.len() == 1 {
+            docs[0].1.markdown(&render_opts)
+        } else {
+            docs.iter()
+                .map(|(path, doc)| {
+                    format!(
+                        "<!-- docler:source {} -->\n\n{}",
+                        path.display(),
+                        doc.markdown(&render_opts)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n\n---\n\n")
+        };
+        write_output(args.output, &md)?;
+    }
+
+    Ok(())
+}
+
+fn unique_subdir_name(path: &Path, used: &mut HashSet<String>) -> String {
+    let base = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("document");
+    if used.insert(base.to_owned()) {
+        return base.to_owned();
+    }
+    let mut suffix = 2usize;
+    loop {
+        let candidate = format!("{base}-{suffix}");
+        if used.insert(candidate.clone()) {
+            return candidate;
+        }
+        suffix += 1;
+    }
+}
+
+struct ConverterRow {
+    name: String,
+    kind: &'static str,
+    images: &'static str,
+    price: String,
+    mimes: String,
+}
+
+fn run_converters() {
+    let rows: Vec<ConverterRow> = docler::builtin_converters()
+        .into_iter()
+        .map(|info| ConverterRow {
+            kind: if info.remote { "remote" } else { "local" },
+            images: if info.images { "yes" } else { "no" },
+            price: info
+                .price_per_page_usd
+                .map_or_else(|| "-".to_owned(), |p| format!("${p}")),
+            mimes: info.mime_types.join(", "),
+            name: info.name,
+        })
+        .collect();
+
+    let w_name = rows
+        .iter()
+        .map(|r| r.name.len())
+        .max()
+        .unwrap_or(0)
+        .max("CONVERTER".len());
+    let w_kind = rows
+        .iter()
+        .map(|r| r.kind.len())
+        .max()
+        .unwrap_or(0)
+        .max("KIND".len());
+    let w_images = rows
+        .iter()
+        .map(|r| r.images.len())
+        .max()
+        .unwrap_or(0)
+        .max("IMAGES".len());
+    let w_price = rows
+        .iter()
+        .map(|r| r.price.len())
+        .max()
+        .unwrap_or(0)
+        .max("PRICE/PAGE".len());
+
+    println!(
+        "{:<w_name$}  {:<w_kind$}  {:<w_images$}  {:<w_price$}  MIME TYPES",
+        "CONVERTER", "KIND", "IMAGES", "PRICE/PAGE",
+    );
+    for row in &rows {
+        println!(
+            "{:<w_name$}  {:<w_kind$}  {:<w_images$}  {:<w_price$}  {}",
+            row.name, row.kind, row.images, row.price, row.mimes,
+        );
+    }
+}
+
+fn run_schema() -> Result<(), String> {
+    let schema = ConverterConfig::json_schema();
+    let text = serde_json::to_string_pretty(&schema).map_err(|e| e.to_string())?;
+    println!("{text}");
+    Ok(())
+}
+
+fn write_output(output: Option<PathBuf>, content: &str) -> Result<(), String> {
+    if let Some(path) = output {
+        std::fs::write(&path, content).map_err(|e| e.to_string())?;
+    } else {
+        println!("{content}");
+    }
+    Ok(())
+}

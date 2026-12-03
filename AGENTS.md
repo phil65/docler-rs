@@ -11,7 +11,9 @@ shared async `Converter` API and enforced core `pipeline`. See [SPEC.md](SPEC.md
 
 - `crates/docler/` — library crate (`model`, `error`, `converter`, `pipeline`, `pdf`, `markdown`,
   `route`, `blocking`, plus feature-gated `backends/{local,remote}`, `hybrid`, `config`).
-- `crates/docler-cli/` — thin `docler` CLI binary.
+- `crates/docler-cli/` — the `docler` CLI: a library (`main_from_args`) and a thin binary;
+  `serve` is a default feature. The Python package runs the same CLI (`docler_rs._cli`,
+  console scripts `docler-rs` / `docler`) without `serve`.
 - `tests/fixtures/` — sample PDFs, Office files, and recorded HTTP responses.
 
 ## Commands

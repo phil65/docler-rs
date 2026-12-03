@@ -8,14 +8,23 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 
+[lib]
+name = "docler_cli"
+path = "src/lib.rs"
+
 [[bin]]
 name = "docler"
 path = "src/main.rs"
 
+[features]
+default = ["serve"]
+# `docler serve` (the HTTP API server). Left out of the Python package's CLI.
+serve = ["dep:docler-server", "dep:tracing-subscriber"]
+
 [dependencies]
 clap.workspace = true
 docler = { path = "../docler", features = ["all"] }
-docler-server = { path = "../docler-server" }
+docler-server = { path = "../docler-server", optional = true }
 serde_json.workspace = true
 tokio.workspace = true
-tracing-subscriber.workspace = true
+tracing-subscriber = { workspace = true, optional = true }

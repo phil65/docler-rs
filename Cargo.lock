@@ -775,6 +775,7 @@ version = "0.4.2"
 dependencies = [
  "bytes",
  "docler",
+ "docler-cli",
  "pyo3",
  "pyo3-async-runtimes",
  "secrecy",

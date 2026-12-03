@@ -49,6 +49,23 @@ asyncio.run(main())
 `source` accepts a `str`, `os.PathLike` (read asynchronously off the event loop), or raw `bytes`
 (with optional `mime_type` and `filename` hints).
 
+## Command Line
+
+The package includes the `docler` command line (the same one as the Rust binary, without
+`serve`), as `docler-rs` and `docler`, or `python -m docler_rs`. With `uv`, nothing needs
+installing first:
+
+```bash
+uvx docler-rs info report.pdf                            # pages, encryption, pages needing OCR
+uvx docler-rs convert report.pdf --pages 3-5             # Markdown on stdout
+uvx docler-rs convert report.pdf --export-dir out        # out/document.md + image files
+uvx docler-rs convert deck.pptx -c undoc --markers none
+uvx docler-rs convert scan.pdf -c hybrid.json            # a ConverterConfig JSON file
+uvx docler-rs converters                                 # compiled-in converters, prices
+```
+
+Exit codes: 0 on success, 1 when a command fails, 2 for usage errors.
+
 ## Converter Configurations
 
 `Converter(config)` and `convert(source, converter)` accept a typed config model from

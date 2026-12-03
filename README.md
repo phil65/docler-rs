@@ -123,6 +123,9 @@ never serialized back out, and environment-variable API keys are refused when a 
 
 ## CLI (`docler-cli`)
 
+The same CLI ships in the Python package (without `serve`): `uvx docler-rs convert report.pdf`
+runs it without installing anything (see the [Python README](crates/docler-py/README.md)).
+
 ```bash
 # Inspect MIME type, page count, encryption, and per-page OCR status
 docler info document.pdf

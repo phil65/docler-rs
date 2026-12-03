@@ -297,6 +297,14 @@ fn config_schema<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
     json_to_py(py, &value)
 }
 
+/// Run the `docler` command line with `argv` (program name first) and return its exit code.
+///
+/// Used by the `docler-rs` / `docler` console scripts; runs without holding the GIL.
+#[pyfunction]
+fn cli_main(py: Python<'_>, argv: Vec<String>) -> i32 {
+    py.detach(|| docler_cli::main_from_args(argv))
+}
+
 #[pymodule]
 fn _docler_rs(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
@@ -308,6 +316,7 @@ fn _docler_rs(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pdf_info, m)?)?;
     m.add_function(wrap_pyfunction!(converters, m)?)?;
     m.add_function(wrap_pyfunction!(config_schema, m)?)?;
+    m.add_function(wrap_pyfunction!(cli_main, m)?)?;
     error::register_exceptions(py, m)?;
     Ok(())
 }
