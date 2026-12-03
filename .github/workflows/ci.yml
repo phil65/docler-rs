@@ -119,4 +119,4 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Build and test Python bindings
-        run: cd crates/docler-py && uv sync && uv run pytest -q
+        run: cd crates/docler-py && uv sync && uv run python scripts/generate_config_models.py --check && uv run pytest -q

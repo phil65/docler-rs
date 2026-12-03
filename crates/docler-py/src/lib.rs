@@ -80,8 +80,18 @@ fn extract_raw_config(config: &Bound<'_, PyAny>) -> PyResult<RawConverterConfig>
         let val = py_to_json(config)?;
         return Ok(RawConverterConfig::JsonValue(val));
     }
+    if let Ok(to_dict) = config.getattr("to_config_dict")
+        && to_dict.is_callable()
+    {
+        let dict = to_dict.call0()?;
+        if !dict.is_instance_of::<PyDict>() {
+            return Err(PyTypeError::new_err("to_config_dict() must return a dict"));
+        }
+        let val = py_to_json(&dict)?;
+        return Ok(RawConverterConfig::JsonValue(val));
+    }
     Err(PyTypeError::new_err(
-        "converter config must be a dict or JSON string",
+        "converter config must be a config model, dict, or JSON string",
     ))
 }
 
@@ -114,7 +124,7 @@ fn build_request(
     Ok(req)
 }
 
-/// Reusable async document converter built from a `ConverterConfig` dict or JSON string.
+/// Reusable async document converter built from a config model, dict, or JSON string.
 #[pyclass(frozen, name = "Converter", module = "docler_rs")]
 pub struct PyConverter {
     inner: Arc<dyn DoclerConverter>,

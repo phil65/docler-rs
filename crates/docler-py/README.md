@@ -50,9 +50,10 @@ asyncio.run(main())
 
 ## Converter Configurations
 
-`Converter(config)` and `convert(source, converter)` accept either a Python `dict` or a JSON
-string matching the `docler` CLI and HTTP API `ConverterConfig` schema (inspectable at runtime via
-`docler_rs.config_schema()`). Unknown fields are rejected with `ConfigError`.
+`Converter(config)` and `convert(source, converter)` accept a typed config model from
+`docler_rs.config`, a Python `dict`, or a JSON string matching the `docler` CLI and HTTP API
+`ConverterConfig` schema (inspectable at runtime via `docler_rs.config_schema()`). Unknown fields
+are rejected with `ConfigError`.
 
 ```python
 # Local pure-Rust converters
@@ -86,6 +87,38 @@ string matching the `docler` CLI and HTTP API `ConverterConfig` schema (inspecta
 
 Secrets passed via `api_key` are wrapped in `SecretString` internally and are never included in
 `repr()`, error messages, or `Document.to_dict()`.
+
+### Typed configs
+
+`docler_rs.config` provides generated Pydantic v2 models for every converter variant (plus the
+discriminated union `ConverterConfig` and `RouteConfig`), keeping Python configs in sync with
+Rust's `ConverterConfig` schema:
+
+```python
+import pydantic
+import docler_rs
+from docler_rs.config import ConverterConfig, HybridConfig, MistralConfig, UnpdfConfig
+
+# Build a converter directly from typed models
+conv = docler_rs.Converter(HybridConfig(text=UnpdfConfig(), ocr=MistralConfig()))
+
+# Or validate raw dicts loaded from a config file (YAML / TOML / JSON)
+cfg = pydantic.TypeAdapter(ConverterConfig).validate_python(
+    {"type": "mistral", "model": "mistral-ocr-latest"}
+)
+conv = docler_rs.Converter(cfg)
+```
+
+API keys are typed as `pydantic.SecretStr | None`, so secrets stay redacted in `repr()` and
+standard serialization; `to_config_dict()` reveals them only when handing the config to Rust.
+
+Regenerate `python/docler_rs/config.py` from the Rust schema after changing `ConverterConfig`:
+
+```bash
+cd crates/docler-py
+uv run python scripts/generate_config_models.py
+uv run python scripts/generate_config_models.py --check
+```
 
 ## Error Classes
 

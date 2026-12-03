@@ -3,10 +3,13 @@ from __future__ import annotations
 import os
 from typing import Any, Literal, TypedDict
 
+from . import config as config
+from .config import ConverterConfig as ConverterConfigModel
+
 __version__: str
 
 type SourceInput = str | os.PathLike[str] | bytes
-type ConverterConfigInput = dict[str, Any] | str
+type ConverterConfigInput = ConverterConfigModel | dict[str, Any] | str
 type PageUnit = Literal["pdf_page", "slide", "sheet", "explicit_break", "whole"]
 type MarkerStyle = Literal["docler", "comment", "none"]
 
@@ -110,7 +113,7 @@ class Converter:
 
 async def convert(
     source: SourceInput,
-    converter: ConverterConfigInput = ...,
+    converter: ConverterConfigInput | None = None,
     *,
     pages: str | None = None,
     password: str | None = None,
