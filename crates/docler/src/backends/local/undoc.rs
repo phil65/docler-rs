@@ -310,7 +310,68 @@ fn split_word_sections(sections: Vec<Section>) -> Result<Vec<PageSection>> {
         });
     }
 
+    place_footnotes(&mut out);
     Ok(out)
+}
+
+/// Word prints a footnote at the bottom of the page that refers to it, while undoc collects all
+/// notes at the end of their section. Move each footnote to the first page whose text refers to
+/// it. Endnotes (labels `e1`, `e2`, …) belong at the end and stay put, as do notes nothing refers
+/// to.
+fn place_footnotes(pages: &mut [PageSection]) {
+    let mut footnotes: Vec<(usize, Block)> = Vec::new();
+    for (idx, page) in pages.iter_mut().enumerate() {
+        let content = std::mem::take(&mut page.section.content);
+        for block in content {
+            match &block {
+                Block::Note { label, .. } if !label.starts_with('e') => {
+                    footnotes.push((idx, block))
+                }
+                _ => page.section.content.push(block),
+            }
+        }
+    }
+    for (origin, note) in footnotes {
+        let Block::Note { label, .. } = &note else {
+            continue;
+        };
+        let target = pages
+            .iter()
+            .position(|p| {
+                p.section
+                    .content
+                    .iter()
+                    .any(|b| block_refers_to_note(b, label))
+            })
+            .unwrap_or(origin);
+        pages[target].section.content.push(note);
+    }
+}
+
+fn block_refers_to_note(block: &Block, label: &str) -> bool {
+    match block {
+        Block::Paragraph(para) => paragraph_refers_to_note(para, label),
+        Block::Table(table) => table_refers_to_note(table, label),
+        Block::Note { .. } | Block::Image { .. } | Block::PageBreak | Block::SectionBreak => false,
+    }
+}
+
+fn paragraph_refers_to_note(para: &Paragraph, label: &str) -> bool {
+    para.runs
+        .iter()
+        .any(|run| run.note.as_deref() == Some(label))
+}
+
+fn table_refers_to_note(table: &Table, label: &str) -> bool {
+    table.rows.iter().flat_map(|row| &row.cells).any(|cell| {
+        cell.content
+            .iter()
+            .any(|p| paragraph_refers_to_note(p, label))
+            || cell
+                .nested_tables
+                .iter()
+                .any(|t| table_refers_to_note(t, label))
+    })
 }
 
 fn collect_section_image_refs(
@@ -468,6 +529,62 @@ mod tests {
         }
 
         assert!(conv.capabilities("application/pdf").is_none());
+    }
+
+    #[test]
+    fn docx_footnotes_move_to_the_page_that_refers_to_them() {
+        let mut doc = UndocDocument::new();
+        doc.format = FormatType::Docx;
+
+        let mut first = Paragraph::with_text("Page one text");
+        first.add_run(undoc::TextRun::note_reference("1"));
+        let mut second = Paragraph::with_text("Page two text");
+        second.add_run(undoc::TextRun::note_reference("2"));
+        second.add_run(undoc::TextRun::note_reference("e1"));
+
+        let mut sec = Section::new(0);
+        sec.add_paragraph(first);
+        sec.add_block(Block::PageBreak);
+        sec.add_paragraph(second);
+        sec.add_block(Block::PageBreak);
+        sec.add_paragraph(Paragraph::with_text("Page three text"));
+        // undoc collects the notes at the end of the section
+        for (label, text) in [
+            ("1", "First footnote"),
+            ("2", "Second footnote"),
+            ("e1", "An endnote"),
+        ] {
+            sec.add_block(Block::Note {
+                label: label.to_owned(),
+                content: vec![Paragraph::with_text(text)],
+            });
+        }
+        doc.add_section(sec);
+
+        let raw = convert_document(doc, true).unwrap();
+        assert_eq!(raw.pages.len(), 3);
+        assert!(
+            raw.pages[0].markdown.contains("First footnote"),
+            "{:?}",
+            raw.pages[0].markdown
+        );
+        assert!(
+            raw.pages[1].markdown.contains("Second footnote"),
+            "{:?}",
+            raw.pages[1].markdown
+        );
+        assert!(
+            !raw.pages[2].markdown.contains("footnote"),
+            "{:?}",
+            raw.pages[2].markdown
+        );
+        // Endnotes stay at the end of the document.
+        assert!(
+            raw.pages[2].markdown.contains("An endnote"),
+            "{:?}",
+            raw.pages[2].markdown
+        );
+        assert!(!raw.pages[1].markdown.contains("An endnote"));
     }
 
     #[test]

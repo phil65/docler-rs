@@ -141,6 +141,8 @@ async fn run(cli: Cli) -> Result<(), String> {
                     tracing_subscriber::EnvFilter::try_from_default_env()
                         .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
                 )
+                // No color codes when the log goes to a file or a container log.
+                .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
                 .init();
             let settings = docler_server::ApiSettings::from_env();
             docler_server::serve(&host, port, settings).await

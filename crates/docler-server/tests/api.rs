@@ -336,3 +336,18 @@ async fn conversion_timeout_returns_504() {
         .unwrap();
     assert_eq!(resp.status(), StatusCode::GATEWAY_TIMEOUT);
 }
+
+#[tokio::test]
+async fn wrong_pdf_password_is_422_not_401() {
+    let app = create_app(ApiSettings::default());
+    let resp = app
+        .oneshot(convert_request(
+            "docler-password-boundary",
+            br#"{"type":"unpdf"}"#,
+            &fixture("sample_encrypted.pdf"),
+        ))
+        .await
+        .unwrap();
+    // 401 is reserved for a missing or wrong API token.
+    assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}
