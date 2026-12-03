@@ -1,0 +1,33 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "undoc",
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "page_count": 3,
+    "source": "sample_3_slides.pptx"
+  },
+  "pages": [
+    {
+      "chars": 27,
+      "extra": {},
+      "label": "Slide 1",
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 29,
+      "extra": {},
+      "label": "Slide 2",
+      "needs_ocr": null,
+      "number": 2
+    },
+    {
+      "chars": 31,
+      "extra": {},
+      "label": "Slide 3",
+      "needs_ocr": null,
+      "number": 3
+    }
+  ],
+  "unit": "slide"
+}

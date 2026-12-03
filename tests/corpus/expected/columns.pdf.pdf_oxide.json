@@ -1,0 +1,21 @@
+{
+  "images": [],
+  "metadata": {
+    "author": "Corpus Author",
+    "converter": "pdf_oxide",
+    "mime_type": "application/pdf",
+    "page_count": 1,
+    "source": "columns.pdf",
+    "title": "Two Column Survey"
+  },
+  "pages": [
+    {
+      "chars": 5176,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    }
+  ],
+  "unit": "pdf_page"
+}

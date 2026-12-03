@@ -1,0 +1,23 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "csv",
+    "extra": {
+      "delimiter": "tab",
+      "encoding": "UTF-8"
+    },
+    "mime_type": "text/tab-separated-values",
+    "page_count": 1,
+    "source": "tabs.tsv"
+  },
+  "pages": [
+    {
+      "chars": 150,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    }
+  ],
+  "unit": "whole"
+}

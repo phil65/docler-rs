@@ -1,0 +1,34 @@
+{
+  "images": [
+    {
+      "bytes": 762,
+      "description": null,
+      "id": "img-0",
+      "mime_type": "image/png",
+      "page": 2
+    }
+  ],
+  "metadata": {
+    "converter": "pdf_oxide",
+    "mime_type": "application/pdf",
+    "page_count": 2,
+    "source": "sample_mixed_scanned.pdf"
+  },
+  "pages": [
+    {
+      "chars": 1696,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 19,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 2
+    }
+  ],
+  "unit": "pdf_page"
+}

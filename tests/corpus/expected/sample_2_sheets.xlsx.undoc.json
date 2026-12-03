@@ -1,0 +1,26 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "undoc",
+    "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "page_count": 2,
+    "source": "sample_2_sheets.xlsx"
+  },
+  "pages": [
+    {
+      "chars": 58,
+      "extra": {},
+      "label": "Übersicht",
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 55,
+      "extra": {},
+      "label": "Daten",
+      "needs_ocr": null,
+      "number": 2
+    }
+  ],
+  "unit": "sheet"
+}

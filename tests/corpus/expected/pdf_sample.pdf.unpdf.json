@@ -1,0 +1,48 @@
+{
+  "images": [
+    {
+      "bytes": 50761,
+      "description": null,
+      "id": "img-0",
+      "mime_type": "image/jpeg",
+      "page": 1
+    }
+  ],
+  "metadata": {
+    "converter": "unpdf",
+    "mime_type": "application/pdf",
+    "page_count": 4,
+    "source": "pdf_sample.pdf"
+  },
+  "pages": [
+    {
+      "chars": 1412,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 2168,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 2
+    },
+    {
+      "chars": 3013,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 3
+    },
+    {
+      "chars": 19,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 4
+    }
+  ],
+  "unit": "pdf_page"
+}

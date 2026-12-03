@@ -1,0 +1,40 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "pdf_oxide",
+    "mime_type": "application/pdf",
+    "page_count": 4,
+    "source": "long.pdf"
+  },
+  "pages": [
+    {
+      "chars": 2508,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 2516,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 2
+    },
+    {
+      "chars": 2385,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 3
+    },
+    {
+      "chars": 1107,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 4
+    }
+  ],
+  "unit": "pdf_page"
+}

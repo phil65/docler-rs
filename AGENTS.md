@@ -15,6 +15,8 @@ shared async `Converter` API and enforced core `pipeline`. See [SPEC.md](SPEC.md
   `serve` is a default feature. The Python package runs the same CLI (`docler_rs._cli`,
   console scripts `docler-rs` / `docler`) without `serve`.
 - `tests/fixtures/` — sample PDFs, Office files, and recorded HTTP responses.
+- `tests/corpus/` — conversion-quality corpus: documents plus expected Markdown/JSON per
+  converter (`crates/docler/tests/corpus.rs`; `DOCLER_BLESS=1` rewrites them, see its README).
 
 ## Commands
 

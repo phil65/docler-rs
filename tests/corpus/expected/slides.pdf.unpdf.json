@@ -1,0 +1,57 @@
+{
+  "images": [
+    {
+      "bytes": 645,
+      "description": null,
+      "id": "img-0",
+      "mime_type": "image/png",
+      "page": 1
+    }
+  ],
+  "metadata": {
+    "author": "Corpus Author",
+    "converter": "unpdf",
+    "mime_type": "application/pdf",
+    "page_count": 5,
+    "source": "slides.pdf",
+    "title": "Product Update"
+  },
+  "pages": [
+    {
+      "chars": 50,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 62,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 2
+    },
+    {
+      "chars": 118,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 3
+    },
+    {
+      "chars": 91,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 4
+    },
+    {
+      "chars": 42,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 5
+    }
+  ],
+  "unit": "pdf_page"
+}

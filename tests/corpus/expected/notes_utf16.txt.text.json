@@ -1,0 +1,22 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "text",
+    "extra": {
+      "encoding": "UTF-16LE"
+    },
+    "mime_type": "text/plain",
+    "page_count": 1,
+    "source": "notes_utf16.txt"
+  },
+  "pages": [
+    {
+      "chars": 109,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    }
+  ],
+  "unit": "whole"
+}

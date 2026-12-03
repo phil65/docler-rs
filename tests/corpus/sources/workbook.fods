@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+ xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+ xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+ xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+ xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2"
+ xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"
+ office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">
+<office:automatic-styles>
+ <number:date-style style:name="DateIso"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/></number:date-style>
+ <number:percentage-style style:name="Pct"><number:number number:decimal-places="0" number:min-integer-digits="1"/><number:text>%</number:text></number:percentage-style>
+ <style:style style:name="DateCell" style:family="table-cell" style:data-style-name="DateIso"/>
+ <style:style style:name="PctCell" style:family="table-cell" style:data-style-name="Pct"/>
+ <style:style style:name="Hidden" style:family="table"><style:table-properties table:display="false"/></style:style>
+</office:automatic-styles>
+<office:body><office:spreadsheet>
+<table:table table:name="Budget">
+<table:table-row><table:table-cell table:number-columns-spanned="4" office:value-type="string"><text:p>Budget 2026 (EUR)</text:p></table:table-cell><table:covered-table-cell/><table:covered-table-cell/><table:covered-table-cell/></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Item</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Planned</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Actual</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Due</text:p></table:table-cell></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Rent</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="12000"><text:p>12000</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="11800.5"><text:p>11800.5</text:p></table:table-cell><table:table-cell table:style-name="DateCell" office:value-type="date" office:date-value="2026-01-31"><text:p>2026-01-31</text:p></table:table-cell></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Travel</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="3500"><text:p>3500</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="4120.25"><text:p>4120.25</text:p></table:table-cell><table:table-cell table:style-name="DateCell" office:value-type="date" office:date-value="2026-03-15"><text:p>2026-03-15</text:p></table:table-cell></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Software</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="2400"><text:p>2400</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="1999.99"><text:p>1999.99</text:p></table:table-cell><table:table-cell table:style-name="DateCell" office:value-type="date" office:date-value="2026-06-30"><text:p>2026-06-30</text:p></table:table-cell></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Total</text:p></table:table-cell><table:table-cell table:formula="of:=SUM([.B3:.B5])" office:value-type="float" office:value="17900"><text:p>17900</text:p></table:table-cell><table:table-cell table:formula="of:=SUM([.C3:.C5])" office:value-type="float" office:value="17920.74"><text:p>17920.74</text:p></table:table-cell><table:table-cell/></table:table-row>
+</table:table>
+<table:table table:name="People">
+<table:table-row><table:table-cell office:value-type="string"><text:p>Name</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Team</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Share</text:p></table:table-cell></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Zoë Müller</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Field</text:p></table:table-cell><table:table-cell table:style-name="PctCell" office:value-type="percentage" office:value="0.4"><text:p>40%</text:p></table:table-cell></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Ana Ruiz</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Office</text:p></table:table-cell><table:table-cell table:style-name="PctCell" office:value-type="percentage" office:value="0.35"><text:p>35%</text:p></table:table-cell></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>李 明</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Lab</text:p></table:table-cell><table:table-cell table:style-name="PctCell" office:value-type="percentage" office:value="0.25"><text:p>25%</text:p></table:table-cell></table:table-row>
+</table:table>
+<table:table table:name="Notes" table:style-name="Hidden">
+<table:table-row><table:table-cell office:value-type="string"><text:p>Internal note</text:p></table:table-cell></table:table-row>
+<table:table-row><table:table-cell office:value-type="string"><text:p>Do not publish</text:p></table:table-cell></table:table-row>
+</table:table>
+</office:spreadsheet></office:body></office:document>

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+ xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+ xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+ xmlns:dc="http://purl.org/dc/elements/1.1/"
+ xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0"
+ office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.text">
+<office:meta><dc:title>Two Column Survey</dc:title><meta:initial-creator>Corpus Author</meta:initial-creator></office:meta>
+<office:styles>
+ <style:style style:name="Body" style:family="paragraph"><style:paragraph-properties fo:text-align="justify" fo:margin-bottom="0.2cm"/><style:text-properties style:font-name="Liberation Serif" fo:font-family="Liberation Serif" fo:font-size="10pt"/></style:style>
+</office:styles>
+<office:automatic-styles>
+ <style:style style:name="Cols" style:family="section"><style:section-properties><style:columns fo:column-count="2" fo:column-gap="0.8cm"/></style:section-properties></style:style>
+ <style:page-layout style:name="PL"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin="2cm"/></style:page-layout>
+</office:automatic-styles>
+<office:master-styles>
+ <style:master-page style:name="Standard" style:page-layout-name="PL">
+  <style:header><text:p>Survey 2026 — internal</text:p></style:header>
+  <style:footer><text:p>Page <text:page-number text:select-page="current">1</text:page-number></text:p></style:footer>
+ </style:master-page>
+</office:master-styles>
+<office:body><office:text>
+<text:h text:outline-level="1">Two Column Survey</text:h>
+<text:p text:style-name="Body">This introduction spans the full page width before the two-column section starts.</text:p>
+<text:section text:style-name="Cols" text:name="Columns">
+<text:h text:outline-level="2">1. Soil samples</text:h>
+<text:p text:style-name="Body">Soil samples were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 1 notes that the measurements stayed within the expected range for the season. Soil samples were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 1 notes that the measurements stayed within the expected range for the season. Soil samples were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 1 notes that the measurements stayed within the expected range for the season.</text:p>
+<text:h text:outline-level="2">2. River flow</text:h>
+<text:p text:style-name="Body">River flow were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 2 notes that the measurements stayed within the expected range for the season. River flow were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 2 notes that the measurements stayed within the expected range for the season. River flow were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 2 notes that the measurements stayed within the expected range for the season.</text:p>
+<text:h text:outline-level="2">3. Weather</text:h>
+<text:p text:style-name="Body">Weather were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 3 notes that the measurements stayed within the expected range for the season. Weather were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 3 notes that the measurements stayed within the expected range for the season. Weather were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 3 notes that the measurements stayed within the expected range for the season.</text:p>
+<text:h text:outline-level="2">4. Wildlife</text:h>
+<text:p text:style-name="Body">Wildlife were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 4 notes that the measurements stayed within the expected range for the season. Wildlife were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 4 notes that the measurements stayed within the expected range for the season. Wildlife were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 4 notes that the measurements stayed within the expected range for the season.</text:p>
+<text:h text:outline-level="2">5. Vegetation</text:h>
+<text:p text:style-name="Body">Vegetation were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 5 notes that the measurements stayed within the expected range for the season. Vegetation were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 5 notes that the measurements stayed within the expected range for the season. Vegetation were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 5 notes that the measurements stayed within the expected range for the season.</text:p>
+<text:h text:outline-level="2">6. Access roads</text:h>
+<text:p text:style-name="Body">Access roads were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 6 notes that the measurements stayed within the expected range for the season. Access roads were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 6 notes that the measurements stayed within the expected range for the season. Access roads were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 6 notes that the measurements stayed within the expected range for the season.</text:p>
+</text:section>
+</office:text></office:body></office:document>

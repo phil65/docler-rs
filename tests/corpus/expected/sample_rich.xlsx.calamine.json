@@ -1,0 +1,50 @@
+{
+  "images": [
+    {
+      "bytes": 70,
+      "description": "Image 1",
+      "id": "img-0",
+      "mime_type": "image/png",
+      "page": 1
+    }
+  ],
+  "metadata": {
+    "converter": "calamine",
+    "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "page_count": 4,
+    "source": "sample_rich.xlsx"
+  },
+  "pages": [
+    {
+      "chars": 293,
+      "extra": {},
+      "label": "Sales",
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 29,
+      "extra": {
+        "visibility": "hidden"
+      },
+      "label": "Hidden",
+      "needs_ocr": null,
+      "number": 2
+    },
+    {
+      "chars": 55,
+      "extra": {},
+      "label": "Offset",
+      "needs_ocr": null,
+      "number": 3
+    },
+    {
+      "chars": 8,
+      "extra": {},
+      "label": "Empty",
+      "needs_ocr": null,
+      "number": 4
+    }
+  ],
+  "unit": "sheet"
+}

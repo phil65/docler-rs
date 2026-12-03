@@ -1,0 +1,35 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "calamine",
+    "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "page_count": 3,
+    "source": "workbook.xlsx"
+  },
+  "pages": [
+    {
+      "chars": 257,
+      "extra": {},
+      "label": "Budget",
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 133,
+      "extra": {},
+      "label": "People",
+      "needs_ocr": null,
+      "number": 2
+    },
+    {
+      "chars": 54,
+      "extra": {
+        "visibility": "hidden"
+      },
+      "label": "Notes",
+      "needs_ocr": null,
+      "number": 3
+    }
+  ],
+  "unit": "sheet"
+}

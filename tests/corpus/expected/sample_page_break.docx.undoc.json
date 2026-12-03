@@ -1,0 +1,26 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "undoc",
+    "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "page_count": 2,
+    "source": "sample_page_break.docx"
+  },
+  "pages": [
+    {
+      "chars": 27,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 27,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 2
+    }
+  ],
+  "unit": "explicit_break"
+}

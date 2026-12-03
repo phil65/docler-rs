@@ -61,5 +61,6 @@ undoc = { workspace = true, optional = true }
 unpdf = { workspace = true, optional = true }
 
 [dev-dependencies]
+similar = "2"
 tempfile = "3"
 wiremock = "0.6"

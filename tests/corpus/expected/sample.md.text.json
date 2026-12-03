@@ -1,0 +1,22 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "text",
+    "extra": {
+      "encoding": "UTF-8"
+    },
+    "mime_type": "text/markdown",
+    "page_count": 1,
+    "source": "sample.md"
+  },
+  "pages": [
+    {
+      "chars": 216,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    }
+  ],
+  "unit": "whole"
+}

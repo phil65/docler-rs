@@ -1,0 +1,36 @@
+{
+  "images": [
+    {
+      "bytes": 460,
+      "description": null,
+      "id": "img-0",
+      "mime_type": "image/png",
+      "page": 1
+    }
+  ],
+  "metadata": {
+    "author": "Corpus Author",
+    "converter": "pdf_oxide",
+    "mime_type": "application/pdf",
+    "page_count": 2,
+    "source": "report.pdf",
+    "title": "Quarterly Field Report"
+  },
+  "pages": [
+    {
+      "chars": 786,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 300,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 2
+    }
+  ],
+  "unit": "pdf_page"
+}

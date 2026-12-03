@@ -1,0 +1,33 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "unpdf",
+    "mime_type": "application/pdf",
+    "page_count": 3,
+    "source": "pdf_sample_page_nums.pdf"
+  },
+  "pages": [
+    {
+      "chars": 1712,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 2128,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 2
+    },
+    {
+      "chars": 2038,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 3
+    }
+  ],
+  "unit": "pdf_page"
+}

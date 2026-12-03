@@ -1,0 +1,23 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "html",
+    "extra": {
+      "encoding": "windows-1252"
+    },
+    "mime_type": "text/html",
+    "page_count": 1,
+    "source": "legacy_cp1252.html",
+    "title": "Café Menü"
+  },
+  "pages": [
+    {
+      "chars": 95,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    }
+  ],
+  "unit": "whole"
+}

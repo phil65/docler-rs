@@ -1,0 +1,23 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "csv",
+    "extra": {
+      "delimiter": "comma",
+      "encoding": "UTF-8"
+    },
+    "mime_type": "text/csv",
+    "page_count": 1,
+    "source": "bom.csv"
+  },
+  "pages": [
+    {
+      "chars": 148,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    }
+  ],
+  "unit": "whole"
+}

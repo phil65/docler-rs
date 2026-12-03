@@ -1,0 +1,32 @@
+{
+  "images": [
+    {
+      "bytes": 148,
+      "description": null,
+      "id": "img-0",
+      "mime_type": "image/png",
+      "page": 1
+    }
+  ],
+  "metadata": {
+    "author": "Corpus Author",
+    "converter": "html",
+    "extra": {
+      "encoding": "UTF-8"
+    },
+    "mime_type": "text/html",
+    "page_count": 1,
+    "source": "article.html",
+    "title": "Harbour Notes"
+  },
+  "pages": [
+    {
+      "chars": 640,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    }
+  ],
+  "unit": "whole"
+}

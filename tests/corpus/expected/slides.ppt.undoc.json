@@ -1,0 +1,59 @@
+{
+  "images": [
+    {
+      "bytes": 148,
+      "description": null,
+      "id": "img-0",
+      "mime_type": "image/png",
+      "page": 4
+    }
+  ],
+  "metadata": {
+    "author": "Corpus Author",
+    "converter": "undoc",
+    "created": "2026-12-03T22:45:22Z",
+    "mime_type": "application/vnd.ms-powerpoint",
+    "modified": "2026-12-03T22:45:22Z",
+    "page_count": 5,
+    "source": "slides.ppt",
+    "title": "Product Update"
+  },
+  "pages": [
+    {
+      "chars": 46,
+      "extra": {},
+      "label": "Slide 1",
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 114,
+      "extra": {},
+      "label": "Slide 2",
+      "needs_ocr": null,
+      "number": 2
+    },
+    {
+      "chars": 109,
+      "extra": {},
+      "label": "Slide 3",
+      "needs_ocr": null,
+      "number": 3
+    },
+    {
+      "chars": 96,
+      "extra": {},
+      "label": "Slide 4",
+      "needs_ocr": null,
+      "number": 4
+    },
+    {
+      "chars": 35,
+      "extra": {},
+      "label": "Slide 5",
+      "needs_ocr": null,
+      "number": 5
+    }
+  ],
+  "unit": "slide"
+}
