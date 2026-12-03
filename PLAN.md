@@ -45,8 +45,8 @@ tested with a mock converter before any real backend exists.
 
 - [x] `Unpdf`: per-page render, images per page, native selection + password.
 - [x] `PdfOxide`: per-page `to_markdown`, per-page images, `authenticate` for passwords.
-- [ ] Turn the throwaway comparison (SPEC §6.1) into `examples/compare_pdf.rs` and re-run it
-      with tuned options.
+- [~] ~~`examples/compare_pdf.rs`~~ dropped (2026-12-03): the comparison's results are recorded in
+      SPEC §6.1; its corpus were private files, so a re-runnable example would need a new one.
 - [x] `OcrClassifier` (pdf-inspector): per-page `needs_ocr` + reason; 0-based → 1-based at the
       boundary. Not a converter.
 - [x] `Undoc`: walk `sections`; slides/sheets with names; docx split at `Block::PageBreak` and
