@@ -726,7 +726,7 @@ dependencies = [
 
 [[package]]
 name = "docler"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -759,7 +759,7 @@ dependencies = [
 
 [[package]]
 name = "docler-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "clap",
  "docler",
@@ -771,7 +771,7 @@ dependencies = [
 
 [[package]]
 name = "docler-py"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "bytes",
  "docler",
@@ -784,7 +784,7 @@ dependencies = [
 
 [[package]]
 name = "docler-server"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
