@@ -317,7 +317,12 @@ fragments (`recog-`, `nition`), which the metric counts as words unpdf "missed".
 
 Decision: `Unpdf` is the default PDF converter, `PdfOxide` the opt-in one for recall,
 pdf-inspector only classifies pages (its public API returns empty markdown for every flagged page
-by design). pdfboss stays a later candidate. Re-run with `--features` options tuned (e.g.
+by design). pdfboss stays a later candidate.
+
+The conversion corpus (`tests/corpus/`, Office/LibreOffice-exported PDFs) qualifies the recall
+lead: there pdf_oxide finds the same words as unpdf, but scrambles the order around bold text and
+links, drops symbols (`≤`, `=`) and joins more words (`handleit`). Treat it as a second opinion
+when unpdf misses text, not as the better converter. Re-run with `--features` options tuned (e.g.
 pdf_oxide's `ConversionOptions`) before 0.1.
 
 ### Remote
