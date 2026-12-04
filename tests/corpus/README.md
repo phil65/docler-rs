@@ -41,6 +41,7 @@ The binary documents are built from `sources/` with pandoc and LibreOffice (`./b
 | `slides.pptx`, `slides.ppt`, `slides.pdf` | `sources/slides.md` (title slide, list, table, image, speaker notes) |
 | `long.pdf` | `sources/long.md` (4 pages, text running across page breaks) |
 | `columns.pdf` | `sources/columns.fodt` (two columns, running header and page-number footer) |
+| `letterhead.pdf` | `sources/letterhead.fodt` (2 pages, one logo painted in the header of each) |
 | `workbook.xlsx`, `workbook.xls`, `workbook.ods` | `sources/workbook.fods` (merged title, numbers, dates, formulas, percentages, Unicode, hidden sheet) |
 
 `article.html`, `legacy_cp1252.html` (windows-1252), `tabs.tsv`, `bom.csv` (UTF-8 BOM) and

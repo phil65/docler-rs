@@ -11,6 +11,8 @@ use crate::converter::{Capabilities, Converter, Numbering, Request, Selection, S
 use crate::error::{Error, Result};
 use crate::model::{Image, PageUnit, RawDocument, RawPage};
 
+use super::painted_images::PaintedImages;
+
 const CONVERTER_NAME: &str = "unpdf";
 const PDF_MIME: &str = "application/pdf";
 
@@ -91,54 +93,73 @@ fn convert_blocking(
     }
     doc.pages.sort_by_key(|p| p.number);
 
-    // Collect embedded images from all selected pages and map unpdf's original resource IDs
-    // (which may be deduplicated across pages by `unpdf`) to docler's canonical `img-{n}` IDs
-    // and `{id}.{ext}` filenames.
-    let mut images = Vec::new();
-    let mut resource_map: HashMap<String, (String, String)> = HashMap::new();
-
     if extract_images {
-        for page in &doc.pages {
-            for (orig_id, resource) in &page.images {
-                if !resource.is_image()
-                    || resource.data.is_empty()
-                    || resource_map.contains_key(orig_id)
-                {
-                    continue;
-                }
-
-                let id = format!("img-{}", images.len());
-                let mime_type = if resource.mime_type.is_empty() {
-                    Resource::detect_mime_type(&resource.data)
-                        .unwrap_or("application/octet-stream")
-                        .to_owned()
-                } else {
-                    resource.mime_type.clone()
-                };
-
-                let img = Image {
-                    id: id.clone(),
-                    page: Some(page.number),
-                    mime_type,
-                    data: Bytes::from(resource.data.clone()),
-                    description: None,
-                };
-                let filename = img.filename();
-                resource_map.insert(orig_id.clone(), (id, filename));
-                images.push(img);
+        let page_numbers: Vec<u32> = doc.pages.iter().map(|p| p.number).collect();
+        let has_image_blocks = doc
+            .pages
+            .iter()
+            .any(|p| p.elements.iter().any(|b| matches!(b, Block::Image { .. })));
+        // `unpdf` gives every page an image block for each image in its resource dictionary,
+        // painted there or not; keep only the ones the page paints (when that can be told).
+        let painted = has_image_blocks
+            .then(|| PaintedImages::load(data, password, &page_numbers))
+            .flatten();
+        if let Some(painted) = &painted {
+            for page in &mut doc.pages {
+                let number = page.number;
+                page.elements.retain(|block| match block {
+                    Block::Image { resource_id, .. } => {
+                        painted.paints(number, resource_id) != Some(false)
+                    }
+                    _ => true,
+                });
             }
         }
     }
 
+    // Map unpdf's resource ids (deduplicated across pages by `unpdf`) to docler's canonical
+    // `img-{n}` ids and `{id}.{ext}` filenames, numbered and paged by first reference.
+    let mut resources: HashMap<String, Resource> = HashMap::new();
+    for page in &mut doc.pages {
+        resources.extend(std::mem::take(&mut page.images));
+    }
+    let mut images = Vec::new();
+    let mut resource_map: HashMap<String, (String, String)> = HashMap::new();
+
     // Rewrite `Block::Image` references to match `img.filename()` and drop any unmapped image
     // blocks so no dangling internal image reference can ever be emitted.
     for page in &mut doc.pages {
+        let number = page.number;
         page.elements.retain_mut(|block| match block {
             Block::Image {
                 resource_id,
                 alt_text,
                 ..
             } => {
+                if extract_images
+                    && !resource_map.contains_key(resource_id.as_str())
+                    && let Some(resource) = resources
+                        .get(resource_id.as_str())
+                        .filter(|r| r.is_image() && !r.data.is_empty())
+                {
+                    let id = format!("img-{}", images.len());
+                    let mime_type = if resource.mime_type.is_empty() {
+                        Resource::detect_mime_type(&resource.data)
+                            .unwrap_or("application/octet-stream")
+                            .to_owned()
+                    } else {
+                        resource.mime_type.clone()
+                    };
+                    let img = Image {
+                        id: id.clone(),
+                        page: Some(number),
+                        mime_type,
+                        data: Bytes::from(resource.data.clone()),
+                        description: None,
+                    };
+                    resource_map.insert(resource_id.clone(), (id, img.filename()));
+                    images.push(img);
+                }
                 let Some((docler_id, filename)) = resource_map.get(resource_id.as_str()) else {
                     return false;
                 };

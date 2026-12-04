@@ -22,6 +22,7 @@ soffice --convert-to doc --outdir . report.docx
 soffice --convert-to ppt --outdir . slides.pptx
 soffice --convert-to pdf --outdir "$tmp" "$tmp/long.docx" && mv "$tmp/long.pdf" long.pdf
 soffice --convert-to pdf --outdir . "$src/columns.fodt"
+soffice --convert-to pdf --outdir . "$src/letterhead.fodt"
 soffice --convert-to ods --outdir . "$src/workbook.fods"
 soffice --convert-to xlsx --outdir . "$src/workbook.fods"
 soffice --convert-to xls --outdir . "$src/workbook.fods"

@@ -5,7 +5,7 @@
       "description": null,
       "id": "img-0",
       "mime_type": "image/jpeg",
-      "page": 1
+      "page": 4
     }
   ],
   "metadata": {
@@ -16,21 +16,21 @@
   },
   "pages": [
     {
-      "chars": 1412,
+      "chars": 1391,
       "extra": {},
       "label": null,
       "needs_ocr": null,
       "number": 1
     },
     {
-      "chars": 2168,
+      "chars": 2147,
       "extra": {},
       "label": null,
       "needs_ocr": null,
       "number": 2
     },
     {
-      "chars": 3013,
+      "chars": 2992,
       "extra": {},
       "label": null,
       "needs_ocr": null,

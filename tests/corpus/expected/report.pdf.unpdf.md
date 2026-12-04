@@ -42,5 +42,3 @@ Measurements below 5 cm are treated as noise and dropped.
 # Outlook
 
 Next quarter focuses on the south basin. Special characters: Größe, naïve, café, 15 °C, ≤ 3 m, € 20, “quoted”, em — dash.
-
-![img-0](img-0.png)

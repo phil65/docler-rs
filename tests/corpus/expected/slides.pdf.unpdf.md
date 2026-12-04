@@ -4,8 +4,6 @@ Product Update
 
 Corpus Author
 
-![img-0](img-0.png)
-
 <!-- docler:page_break {"next_page":2} -->
 
 # Agenda
@@ -13,8 +11,6 @@ Corpus Author
 - Results
 - Roadmap
 - Questions
-
-![img-0](img-0.png)
 
 <!-- docler:page_break {"next_page":3} -->
 
@@ -24,8 +20,6 @@ Corpus Author
 | --- | --- | --- |
 | Users | 120 | 185 |
 | Churn % | 4.1 | 3.2 |
-
-![img-0](img-0.png)
 
 <!-- docler:page_break {"next_page":4} -->
 
@@ -44,5 +38,3 @@ Timeline
 Questions
 
 Thank you!
-
-![img-0](img-0.png)

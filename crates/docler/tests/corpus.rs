@@ -23,6 +23,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("corpus/columns.pdf", &["unpdf", "pdf_oxide"]),
     ("corpus/long.pdf", &["unpdf", "pdf_oxide"]),
     ("corpus/slides.pdf", &["unpdf", "pdf_oxide"]),
+    ("corpus/letterhead.pdf", &["unpdf", "pdf_oxide"]),
     ("fixtures/pdf_sample.pdf", &["unpdf", "pdf_oxide"]),
     ("fixtures/pdf_sample_page_nums.pdf", &["unpdf", "pdf_oxide"]),
     ("fixtures/sample_mixed_scanned.pdf", &["unpdf", "pdf_oxide"]),

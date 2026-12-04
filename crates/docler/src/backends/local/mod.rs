@@ -8,6 +8,8 @@ mod embedded_images;
 pub mod html;
 #[cfg(feature = "pdf-inspector")]
 pub mod ocr_classifier;
+#[cfg(feature = "unpdf")]
+mod painted_images;
 #[cfg(feature = "pdf-oxide")]
 pub mod pdf_oxide;
 #[cfg(any(feature = "calamine", feature = "csv"))]

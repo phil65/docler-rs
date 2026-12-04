@@ -5,7 +5,7 @@
       "description": null,
       "id": "img-0",
       "mime_type": "image/png",
-      "page": 1
+      "page": 4
     }
   ],
   "metadata": {
@@ -18,21 +18,21 @@
   },
   "pages": [
     {
-      "chars": 50,
+      "chars": 29,
       "extra": {},
       "label": null,
       "needs_ocr": null,
       "number": 1
     },
     {
-      "chars": 62,
+      "chars": 41,
       "extra": {},
       "label": null,
       "needs_ocr": null,
       "number": 2
     },
     {
-      "chars": 118,
+      "chars": 97,
       "extra": {},
       "label": null,
       "needs_ocr": null,
@@ -46,7 +46,7 @@
       "number": 4
     },
     {
-      "chars": 42,
+      "chars": 21,
       "extra": {},
       "label": null,
       "needs_ocr": null,

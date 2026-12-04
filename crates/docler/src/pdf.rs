@@ -30,7 +30,7 @@ pub(crate) struct PreparedPdf {
 
 /// Load a PDF from memory with `lopdf`, attempting decryption with `password` (or `""` when
 /// `None`) during load so encrypted object streams are decoded cleanly in one pass.
-fn load_pdf_mem(data: &[u8], password: Option<&str>) -> Result<LopdfDocument> {
+pub(crate) fn load_pdf_mem(data: &[u8], password: Option<&str>) -> Result<LopdfDocument> {
     let opts = LoadOptions::with_password(password.unwrap_or(""));
     LopdfDocument::load_mem_with_options(data, opts).map_err(|e| match e {
         lopdf::Error::InvalidPassword
