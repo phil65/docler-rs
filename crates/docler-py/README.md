@@ -52,7 +52,8 @@ asyncio.run(main())
 ## Command Line
 
 The package includes the `docler` command line (the same one as the Rust binary, without
-`serve`), as `docler-rs` and `docler`, or `python -m docler_rs`. With `uv`, nothing needs
+`serve`), as `docler-rs` or `python -m docler_rs`. (It is not installed as `docler`: that name
+belongs to the Python [docler](https://github.com/phil65/docler) package, which pulls this one in.) With `uv`, nothing needs
 installing first:
 
 ```bash
