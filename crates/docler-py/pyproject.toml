@@ -24,7 +24,6 @@ classifiers = [
 
 [project.scripts]
 docler-rs = "docler_rs._cli:main"
-docler = "docler_rs._cli:main"
 
 [project.urls]
 Homepage = "https://github.com/phil65/docler-rs"
