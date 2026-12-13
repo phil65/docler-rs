@@ -1,0 +1,26 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "pdf_layout",
+    "mime_type": "application/pdf",
+    "page_count": 2,
+    "source": "sample_mixed_scanned.pdf"
+  },
+  "pages": [
+    {
+      "chars": 5044,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 0,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 2
+    }
+  ],
+  "unit": "pdf_page"
+}

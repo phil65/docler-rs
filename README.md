@@ -25,6 +25,7 @@ Every backend is gated behind a Cargo feature (`default = ["unpdf", "undoc", "ht
 |---|---|---|---|---|---|---|
 | `Unpdf` | `unpdf` | Local | `PdfPage` | Yes | Yes | Free |
 | `PdfOxide` | `pdf-oxide` | Local | `PdfPage` | Yes | Yes | Free |
+| `PdfLayout` | `pdf-oxide` | Local | `PdfPage` | Yes | No | Free |
 | `Undoc` | `undoc` | Local | `ExplicitBreak` / `Slide` / `Sheet` | Pipeline filter | Yes | Free |
 | `Html` | `html` | Local | `Whole` | Pipeline filter | `data:` URIs | Free |
 | `Text` | `text` | Local | `Whole` | Pipeline filter | `data:` URIs | Free |
@@ -42,6 +43,13 @@ Every backend is gated behind a Cargo feature (`default = ["unpdf", "undoc", "ht
 *Prices are approximate USD/page estimates as of 2026-12 for rough cost comparison (check each
 vendor's current pricing page; e.g. LlamaParse varies by `tier`, DataLab doubles with `use_llm`,
 and Azure varies by model/region).*
+
+> **Note on `PdfLayout`:** it doesn't guess structure: each page is one code block of plain text
+> with its columns lined up by spaces, like `pdftotext -layout`. Use it for tables, invoices and
+> statements, where the Markdown converters lose empty cells and merged headers. On 9 such pages
+> (62 questions, three LLMs) answers were right 85 % of the time from its text, 59 % from
+> `Unpdf`'s and 53 % from `PdfOxide`'s Markdown. Not for prose in columns, which stay side by
+> side, nor for what is drawn (ticked boxes, lines): send those pages as images.
 
 > **Note on `HybridPdf`:** `pdf-inspector` flags pure image-only and blank/empty-text pages with
 > `needs_ocr = true` and `ocr_reason = None`. Under the default `ocr_reasons = ["scanned"]`, both
@@ -160,7 +168,7 @@ Security defaults:
 - Clients cannot set `base_url` or `endpoint` in `/v1/convert` converter configs (`400 Bad Request`).
 - Clients may only use the converters in `DOCLER_API_CONVERTERS` (comma-separated config types,
   `*` for all; checked inside `hybrid` and `router` too, `403` otherwise). The default is
-  `unpdf,pdf_oxide,undoc,html,text,calamine,csv,hybrid,router`: remote converters run on the server's API keys, so they
+  `unpdf,pdf_oxide,pdf_layout,undoc,html,text,calamine,csv,hybrid,router`: remote converters run on the server's API keys, so they
   are opt-in. `GET /v1/converters` reports an `allowed` flag per converter.
 - At most `DOCLER_API_MAX_CONCURRENT` conversions run at once (default: number of CPUs); further
   requests wait. Waiting, upload and conversion share `DOCLER_API_TIMEOUT_SECS` (default `600`,

@@ -19,14 +19,18 @@ use similar::TextDiff;
 /// Documents and the converters that run on each. Paths are relative to `tests/`.
 const CASES: &[(&str, &[&str])] = &[
     // PDF
-    ("corpus/report.pdf", &["unpdf", "pdf_oxide"]),
-    ("corpus/columns.pdf", &["unpdf", "pdf_oxide"]),
+    ("corpus/report.pdf", &["unpdf", "pdf_oxide", "pdf_layout"]),
+    ("corpus/columns.pdf", &["unpdf", "pdf_oxide", "pdf_layout"]),
+    ("corpus/layout.pdf", &["unpdf", "pdf_oxide", "pdf_layout"]),
     ("corpus/long.pdf", &["unpdf", "pdf_oxide"]),
     ("corpus/slides.pdf", &["unpdf", "pdf_oxide"]),
     ("corpus/letterhead.pdf", &["unpdf", "pdf_oxide"]),
     ("fixtures/pdf_sample.pdf", &["unpdf", "pdf_oxide"]),
     ("fixtures/pdf_sample_page_nums.pdf", &["unpdf", "pdf_oxide"]),
-    ("fixtures/sample_mixed_scanned.pdf", &["unpdf", "pdf_oxide"]),
+    (
+        "fixtures/sample_mixed_scanned.pdf",
+        &["unpdf", "pdf_oxide", "pdf_layout"],
+    ),
     // Office
     ("corpus/report.docx", &["undoc"]),
     ("corpus/report.doc", &["undoc"]),
@@ -71,6 +75,8 @@ fn converter(name: &str) -> Option<Box<dyn Converter>> {
         "unpdf" => Some(Box::new(docler::Unpdf)),
         #[cfg(feature = "pdf-oxide")]
         "pdf_oxide" => Some(Box::new(docler::PdfOxide)),
+        #[cfg(feature = "pdf-oxide")]
+        "pdf_layout" => Some(Box::new(docler::PdfLayout)),
         #[cfg(feature = "undoc")]
         "undoc" => Some(Box::new(docler::Undoc)),
         #[cfg(feature = "calamine")]

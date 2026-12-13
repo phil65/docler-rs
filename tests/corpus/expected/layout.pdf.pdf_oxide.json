@@ -1,0 +1,34 @@
+{
+  "images": [],
+  "metadata": {
+    "converter": "pdf_oxide",
+    "mime_type": "application/pdf",
+    "page_count": 3,
+    "source": "layout.pdf",
+    "title": "Layout samples"
+  },
+  "pages": [
+    {
+      "chars": 705,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 491,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 2
+    },
+    {
+      "chars": 553,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 3
+    }
+  ],
+  "unit": "pdf_page"
+}

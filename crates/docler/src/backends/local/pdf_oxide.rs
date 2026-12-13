@@ -78,29 +78,8 @@ fn convert_blocking(
     requested_pages: Option<Vec<u32>>,
     extract_images: bool,
 ) -> Result<RawDocument> {
-    let doc = PdfDocument::from_bytes(data).map_err(map_pdf_oxide_error)?;
-
-    if let Some(pw) = password {
-        let authenticated = doc
-            .authenticate(pw.as_bytes())
-            .map_err(map_pdf_oxide_error)?;
-        if !authenticated {
-            return Err(Error::WrongPassword);
-        }
-    } else if doc.is_encrypted() && !doc.is_authenticated() {
-        return Err(Error::WrongPassword);
-    }
-
-    let page_count_usize = doc.page_count().map_err(map_pdf_oxide_error)?;
-    let page_count = u32::try_from(page_count_usize).map_err(|_| Error::Backend {
-        converter: CONVERTER_NAME.to_owned(),
-        message: "PDF page count exceeds u32::MAX".to_owned(),
-    })?;
-
-    let page_numbers: Vec<u32> = match requested_pages {
-        Some(pages) => pages,
-        None => (1..=page_count).collect(),
-    };
+    let (doc, page_count) = open(data, password, CONVERTER_NAME)?;
+    let page_numbers = page_indices(requested_pages, page_count)?;
 
     // Disable pdf_oxide's own Markdown image embedding so `to_markdown` never emits
     // base64 data URIs or file paths that could diverge from docler's image IDs.
@@ -115,16 +94,7 @@ fn convert_blocking(
         std::collections::HashMap::new();
     let mut next_image_idx: usize = 0;
 
-    for page_num in page_numbers {
-        let page_index = page_num
-            .checked_sub(1)
-            .and_then(|idx| usize::try_from(idx).ok())
-            .filter(|&idx| idx < page_count_usize)
-            .ok_or_else(|| Error::InvalidPageSelection {
-                requested: page_num.to_string(),
-                page_count: Some(page_count),
-            })?;
-
+    for (page_num, page_index) in page_numbers {
         let mut markdown = doc
             .to_markdown(page_index, &options)
             .map_err(map_pdf_oxide_error)?;
@@ -226,10 +196,59 @@ fn encode_pdf_image(img: &PdfImage) -> Option<(&'static str, Bytes)> {
 }
 
 fn map_pdf_oxide_error(err: pdf_oxide::Error) -> Error {
+    map_error(err, CONVERTER_NAME)
+}
+
+/// Open a PDF for `converter`: the document and its number of pages.
+pub(super) fn open(
+    data: Vec<u8>,
+    password: Option<&str>,
+    converter: &str,
+) -> Result<(PdfDocument, u32)> {
+    let error = |err| map_error(err, converter);
+    let doc = PdfDocument::from_bytes(data).map_err(error)?;
+    if let Some(pw) = password {
+        if !doc.authenticate(pw.as_bytes()).map_err(error)? {
+            return Err(Error::WrongPassword);
+        }
+    } else if doc.is_encrypted() && !doc.is_authenticated() {
+        return Err(Error::WrongPassword);
+    }
+    let page_count = u32::try_from(doc.page_count().map_err(error)?);
+    let page_count = page_count.map_err(|_| Error::Backend {
+        converter: converter.to_owned(),
+        message: "PDF page count exceeds u32::MAX".to_owned(),
+    })?;
+    Ok((doc, page_count))
+}
+
+/// Number and index (from 0) of the pages to convert: the requested ones, or all.
+pub(super) fn page_indices(
+    requested: Option<Vec<u32>>,
+    page_count: u32,
+) -> Result<Vec<(u32, usize)>> {
+    requested
+        .unwrap_or_else(|| (1..=page_count).collect())
+        .into_iter()
+        .map(|number| {
+            (1..=page_count)
+                .contains(&number)
+                .then(|| usize::try_from(number - 1).ok())
+                .flatten()
+                .map(|index| (number, index))
+                .ok_or_else(|| Error::InvalidPageSelection {
+                    requested: number.to_string(),
+                    page_count: Some(page_count),
+                })
+        })
+        .collect()
+}
+
+pub(super) fn map_error(err: pdf_oxide::Error, converter: &str) -> Error {
     match err {
         pdf_oxide::Error::EncryptedPdf => Error::WrongPassword,
         other => Error::Backend {
-            converter: CONVERTER_NAME.to_owned(),
+            converter: converter.to_owned(),
             message: other.to_string(),
         },
     }

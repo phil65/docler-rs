@@ -57,6 +57,8 @@ pub fn builtin_converters() -> Vec<ConverterInfo> {
     list.push(Box::new(crate::Unpdf));
     #[cfg(feature = "pdf-oxide")]
     list.push(Box::new(crate::PdfOxide));
+    #[cfg(feature = "pdf-oxide")]
+    list.push(Box::new(crate::PdfLayout));
     #[cfg(feature = "undoc")]
     list.push(Box::new(crate::Undoc));
     #[cfg(feature = "html")]

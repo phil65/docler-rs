@@ -18,6 +18,7 @@ pub const DEFAULT_TIMEOUT_SECS: u64 = 600;
 pub const DEFAULT_CONVERTERS: &[&str] = &[
     "unpdf",
     "pdf_oxide",
+    "pdf_layout",
     "undoc",
     "html",
     "text",

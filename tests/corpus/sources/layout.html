@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Layout samples</title>
+<style>
+@page { size: A4; margin: 0 }
+* { box-sizing: border-box }
+body { margin: 0; font: 10pt "Liberation Sans" }
+.page { position: relative; width: 210mm; height: 290mm; overflow: hidden; break-after: page }
+.page:last-child { break-after: auto }
+.sideways { position: absolute; left: 0; top: 290mm; width: 290mm; transform: rotate(-90deg); transform-origin: 0 0 }
+.a { position: absolute }
+table { border-collapse: collapse }
+.s { font-size: 7pt; color: #555 }
+.ln { border-bottom: .6pt solid #333 }
+</style>
+</head>
+<body>
+<!-- 1: an invoice, with addresses side by side, labels above their values, empty cells -->
+<div class="page">
+<div class='a ' style='left:15mm;top:14mm;'><b style='font-size:18pt'>INVOICE</b></div>
+<div class='a ' style='left:140mm;top:14mm;'>Halden Marine Supply AS<br>Tollbugata 9<br>1767 Halden</div>
+<div class='a s' style='left:15mm;top:45mm;'>SOLD TO</div>
+<div class='a ' style='left:15mm;top:49mm;'>Brekke Yachts<br>Att: Ingrid Moe<br>Strandveien 41<br>3919 Porsgrunn</div>
+<div class='a s' style='left:80mm;top:45mm;'>DELIVER TO</div>
+<div class='a ' style='left:80mm;top:49mm;'>Brekke Yachts, Hall C<br>Att: Jonas Lie<br>Havnegata 3<br>3921 Porsgrunn</div>
+<div class='a s' style='left:145mm;top:45mm;'>AGENT</div>
+<div class='a ' style='left:145mm;top:49mm;'>Nordskip Agency<br>Att: Marte Vik<br>Kaiveien 88<br>4014 Stavanger</div>
+<div class='a s' style='left:15mm;top:78mm;'>INVOICE NO</div>
+<div class='a ' style='left:15mm;top:82mm;'>88213</div>
+<div class='a s' style='left:45mm;top:78mm;'>CUSTOMER NO</div>
+<div class='a ' style='left:45mm;top:82mm;'>40177</div>
+<div class='a s' style='left:75mm;top:78mm;'>ORDER DATE</div>
+<div class='a ' style='left:75mm;top:82mm;'>03.02.2026</div>
+<div class='a s' style='left:105mm;top:78mm;'>SHIPPED</div>
+<div class='a ' style='left:105mm;top:82mm;'>11.02.2026</div>
+<div class='a s' style='left:135mm;top:78mm;'>INVOICE DATE</div>
+<div class='a ' style='left:135mm;top:82mm;'>12.02.2026</div>
+<div class='a s' style='left:165mm;top:78mm;'>DUE</div>
+<div class='a ' style='left:165mm;top:82mm;'>14.03.2026</div>
+<div class='a ' style='left:15mm;top:95mm;'><table style='width:180mm' cellpadding=4><tr class=ln><td>Pos<td>Description<td align=right>Ordered<td align=right>Shipped<td align=right>Back order<td align=right>Price<td align=right>Disc.<td align=right>Amount</tr>
+<tr><td>1<td>Bow roller, 316 steel<td align=right>6<td align=right>4<td align=right>2<td align=right>412.00<td><td align=right>1,648.00</tr>
+<tr><td>2<td>Cleat 250 mm<td align=right>24<td align=right>24<td><td align=right>96.50<td align=right>10%<td align=right>2,084.40</tr>
+<tr><td>3<td>Hatch gasket kit<td align=right>5<td><td align=right>5<td align=right>218.00<td><td align=right></tr>
+<tr><td>4<td>Winch grease 1 l<td align=right>12<td align=right>12<td><td align=right>55.00<td align=right>5%<td align=right>627.00</tr>
+</table></div>
+<div class='a ' style='left:120mm;top:150mm;'>Net<br>Freight<br>VAT 25%<br><b>Total NOK</b></div>
+<div class='a ' style='left:170mm;top:150mm;text-align:right;width:25mm'>4,359.40<br>350.00<br>1,177.35<br><b>5,886.75</b></div>
+</div>
+<!-- 2: a table with merged headers, right-aligned numbers and empty cells -->
+<div class="page">
+<div class='a ' style='left:15mm;top:15mm;'><b>Table 7. Water samples by station, depth and season</b></div>
+<div class='a ' style='left:15mm;top:25mm;'><table cellpadding=5 style='width:175mm'><tr><td rowspan=3>Region<td rowspan=3>Station<td colspan=3 align=center class=ln>Samples taken<td colspan=3 align=center class=ln>Samples rejected</tr>
+<tr><td colspan=2 align=center class=ln>Surface<td align=center class=ln>Deep<td colspan=2 align=center class=ln>Surface<td align=center class=ln>Deep</tr>
+<tr class=ln><td align=right>Spring<td align=right>Autumn<td align=right>Autumn<td align=right>Spring<td align=right>Autumn<td align=right>Autumn</tr>
+<tr><td>Coast<td>Arnes<td align=right>412<td align=right><td align=right>388<td align=right>17<td align=right><td align=right>21</tr>
+<tr><td><td>Bodin<td align=right><td align=right>96<td align=right><td align=right><td align=right>8<td align=right>9</tr>
+<tr><td><td>Corvo<td align=right>205<td align=right>201<td align=right><td align=right><td align=right><td align=right>12</tr>
+<tr><td>Inland<td>Dalby<td align=right><td align=right>340<td align=right>355<td align=right><td align=right>31<td align=right></tr>
+<tr><td><td>Elmet<td align=right>77<td align=right><td align=right><td align=right>5<td align=right><td align=right></tr>
+<tr><td><td>Farum<td align=right><td align=right><td align=right>128<td align=right><td align=right><td align=right>6</tr>
+</table></div>
+<div class='a s' style='left:15mm;top:95mm;'>A blank means that no samples were taken, or none were rejected.</div>
+</div>
+<!-- 3: the same table, printed sideways -->
+<div class="page"><div class="sideways">
+<div class='a ' style='left:15mm;top:15mm;'><b>Table 7. Water samples by station, depth and season</b></div>
+<div class='a ' style='left:15mm;top:25mm;'><table cellpadding=5 style='width:175mm'><tr><td rowspan=3>Region<td rowspan=3>Station<td colspan=3 align=center class=ln>Samples taken<td colspan=3 align=center class=ln>Samples rejected</tr>
+<tr><td colspan=2 align=center class=ln>Surface<td align=center class=ln>Deep<td colspan=2 align=center class=ln>Surface<td align=center class=ln>Deep</tr>
+<tr class=ln><td align=right>Spring<td align=right>Autumn<td align=right>Autumn<td align=right>Spring<td align=right>Autumn<td align=right>Autumn</tr>
+<tr><td>Coast<td>Arnes<td align=right>412<td align=right><td align=right>388<td align=right>17<td align=right><td align=right>21</tr>
+<tr><td><td>Bodin<td align=right><td align=right>96<td align=right><td align=right><td align=right>8<td align=right>9</tr>
+<tr><td><td>Corvo<td align=right>205<td align=right>201<td align=right><td align=right><td align=right><td align=right>12</tr>
+<tr><td>Inland<td>Dalby<td align=right><td align=right>340<td align=right>355<td align=right><td align=right>31<td align=right></tr>
+<tr><td><td>Elmet<td align=right>77<td align=right><td align=right><td align=right>5<td align=right><td align=right></tr>
+<tr><td><td>Farum<td align=right><td align=right><td align=right>128<td align=right><td align=right><td align=right>6</tr>
+</table></div>
+<div class='a s' style='left:15mm;top:95mm;'>A blank means that no samples were taken, or none were rejected.</div>
+</div></div>
+</body>
+</html>

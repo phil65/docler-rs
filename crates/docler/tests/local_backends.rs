@@ -100,6 +100,53 @@ async fn pdf_oxide_converts_pages_selection_and_encrypted_pdf() {
     assert_eq!(enc_doc.pages.len(), 3);
 }
 
+#[cfg(feature = "pdf-oxide")]
+#[tokio::test]
+async fn pdf_layout_keeps_tables_lined_up_and_reads_sideways_pages() {
+    let conv = docler::PdfLayout;
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/corpus/layout.pdf");
+    let src = Source::from_path(path).unwrap();
+    let doc = convert(&conv, src.clone(), &Request::default())
+        .await
+        .unwrap();
+    assert_eq!(doc.unit, PageUnit::PdfPage);
+    assert_eq!(doc.metadata.converter, "pdf_layout");
+    let pages: Vec<&str> = doc.pages.iter().map(|p| p.markdown.as_str()).collect();
+    assert_eq!(pages.len(), 3);
+    assert!(pages[0].starts_with("```text\n") && pages[0].ends_with("\n```"));
+    assert_eq!(
+        pages[1], pages[2],
+        "the sideways table reads like the upright one"
+    );
+
+    // Empty cells stay empty: each number ends where its column's other numbers do
+    let end_of = |row: &str, number: &str| {
+        let line = pages[1].lines().find(|line| line.contains(row)).unwrap();
+        line.find(number).unwrap() + number.len()
+    };
+    assert_eq!(end_of("Arnes", "412"), end_of("Elmet", "77"));
+    assert_eq!(end_of("Bodin", "96"), end_of("Dalby", "340"));
+    assert_eq!(end_of("Arnes", "388"), end_of("Farum", "128"));
+    assert!(end_of("Bodin", "96") > end_of("Arnes", "412"));
+
+    let selected = convert(&conv, src, &Request::pages("3").unwrap())
+        .await
+        .unwrap();
+    assert_eq!(selected.pages.len(), 1);
+    assert_eq!(selected.pages[0].number, 3);
+    assert_eq!(selected.pages[0].markdown, pages[2]);
+
+    let enc_src = Source::from_path(fixture_path("sample_encrypted.pdf")).unwrap();
+    assert!(matches!(
+        convert(&conv, enc_src.clone(), &Request::default()).await,
+        Err(Error::WrongPassword)
+    ));
+    let enc_doc = convert(&conv, enc_src, &Request::default().with_password("secret"))
+        .await
+        .unwrap();
+    assert_eq!(enc_doc.pages.len(), 3);
+}
+
 #[cfg(feature = "pdf-inspector")]
 #[tokio::test]
 async fn ocr_classifier_flags_scanned_page_only() {

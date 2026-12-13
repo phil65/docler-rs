@@ -57,7 +57,7 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 | Feature | Backend | Kind | Crate (verified 2026-12-02) |
 |---|---|---|---|
 | `unpdf` | `Unpdf` | local PDF | `unpdf 0.56` (MIT) — `default-features = false` (defaults pull `ai`/`refine`) |
-| `pdf-oxide` | `PdfOxide` | local PDF | `pdf_oxide 0.3.78` (MIT/Apache-2.0) — ~141 crates in its tree, the heaviest local backend |
+| `pdf-oxide` | `PdfOxide`, `PdfLayout` | local PDF | `pdf_oxide 0.3.78` (MIT/Apache-2.0) — ~141 crates in its tree, the heaviest local backend |
 | `pdf-inspector` | `OcrClassifier` (not a converter) | per-page "needs OCR" classifier for `HybridPdf` and `docler info` | `pdf-inspector 1.27` (MIT) — default features are empty; never enable `ocr` (pulls ort/pdfium) |
 | `undoc` | `Undoc` | local Office: docx/xlsx/pptx/doc/xls/ppt | `undoc 0.30` (MIT) — `default-features = false` + the format features |
 | `html` | `Html` | local HTML / XHTML | `htmd 0.7` (Apache-2.0) + `encoding_rs 0.8` — 27 crates together |
@@ -272,6 +272,7 @@ decrypts first (step 2).
 |---|---|---|---|
 | `Unpdf` | PDF | `parse_bytes_with_options` → `Document.pages[i].number` (1-based) and `Page.images`; render each page; selection via `RenderOptions::with_page_list`, password via `ParseOptions::with_password` | yes |
 | `PdfOxide` | PDF | `PdfDocument::from_bytes`, `to_markdown(page_index, &ConversionOptions)` per page (0-based index), `extract_images(page_index)`, `authenticate(password)` | yes |
+| `PdfLayout` | PDF | `pdf_oxide`'s `extract_chars(page_index)`; our own layout (6.2) as one fenced `text` block per page | no |
 | `Undoc` | docx, xlsx, pptx, doc, xls, ppt | walk `undoc::Document.sections` (one per slide/sheet, with `name`) instead of parsing `<!-- slide N: … -->` comments; for docx/doc split at `Block::PageBreak` (`PageUnit::ExplicitBreak`) | yes (`Document.resources`) |
 | `Html` | html, xhtml | none: one `PageUnit::Whole` page. `htmd` with `head`/`script`/`style`/`template`/`noscript` skipped; `<title>` and `<meta name="author">` become metadata | `data:` URIs |
 | `Text` | txt, md | none: one `PageUnit::Whole` page, text passed through | `data:` URIs |
@@ -324,6 +325,29 @@ lead: there pdf_oxide finds the same words as unpdf, but scrambles the order aro
 links, drops symbols (`≤`, `=`) and joins more words (`handleit`). Treat it as a second opinion
 when unpdf misses text, not as the better converter. Re-run with `--features` options tuned (e.g.
 pdf_oxide's `ConversionOptions`) before 0.1.
+
+### 6.2 `PdfLayout`: text that keeps the layout (2026-12-13)
+
+What LLMs answer correctly about a page, given in different forms: 9 hard pages (invoice, form,
+merged headers, schedule, org chart, Federal Reserve tables, a paper's table), 62 questions, three
+models, two runs each.
+
+| Page image | `pdftotext -layout` | `PdfLayout` | Mistral OCR | text lines with coordinates | `Unpdf` | `PdfOxide` |
+|---|---|---|---|---|---|---|
+| 97 % | 87 % | 85 % | 78 % | 77 % | 59 % | 53 % |
+
+So `PdfLayout` writes text with spaces, and no coordinates (twice the tokens, worse answers). What
+only images show (ticked boxes, connecting lines) needs the page as an image.
+
+`backends/local/page_layout.rs` works on characters with positions: baselines → words → lines →
+segments (no gap wider than 0.8 em) → text columns. A segment is aligned with the start or end of
+the nearest line that has one there, else it goes where it is on the page, right of everything
+that is left of it. Lines with a single segment don't push others. Text in other directions
+follows after the page's main one, so sideways tables read like upright ones.
+
+Of `pdf_oxide` it uses characters, not words: words of rotated text are wrong in 0.3.78, and
+so is the sign of the angle where CTM and text matrix both mirror (Chrome, cairo), which
+`pdf_layout.rs` corrects (`Flips`).
 
 ### Remote
 
@@ -380,7 +404,7 @@ the crate alone. For comparison: `pdfboss-output` 21, `undoc` 43, `unpdf` (no de
 ```rust
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ConverterConfig {
-    Unpdf(UnpdfConfig), PdfOxide(..), Undoc(..), Html(..), Text(..), Calamine(..),
+    Unpdf(UnpdfConfig), PdfOxide(..), PdfLayout(..), Undoc(..), Html(..), Text(..), Calamine(..),
     Csv { delimiter: Option<CsvDelimiter> },
     Datalab(..), Upstage(..), DoclingServe(..), Mistral(..), Azure(..), Llamaparse(..),
     Hybrid { text: Box<ConverterConfig>, ocr: Box<ConverterConfig>, ocr_reasons: Vec<String> },
@@ -389,7 +413,7 @@ pub enum ConverterConfig {
 impl ConverterConfig { pub fn build(&self) -> Result<Arc<dyn Converter>>; }
 ```
 
-Tags are `unpdf`, `pdf_oxide`, `undoc`, `html`, `text`, `calamine`, `csv`, `datalab`, `upstage`, `docling_serve`, `mistral`,
+Tags are `unpdf`, `pdf_oxide`, `pdf_layout`, `undoc`, `html`, `text`, `calamine`, `csv`, `datalab`, `upstage`, `docling_serve`, `mistral`,
 `azure`, `llamaparse`, `hybrid`, `router`. Secrets are `SecretString`, never serialized back.
 `schemars` gives a JSON schema for the CLI and for embedding apps.
 

@@ -77,6 +77,7 @@ are rejected with `ConfigError`.
 # Local pure-Rust converters
 {"type": "unpdf"}
 {"type": "pdf_oxide"}
+{"type": "pdf_layout"}  # plain text, columns lined up by spaces: tables, invoices
 {"type": "undoc"}  # .docx, .xlsx, .pptx, .doc, .xls, .ppt
 {"type": "html"}   # .html, .xhtml (one "whole" page; title/author in metadata)
 {"type": "text"}   # .txt, .md passed through (raw bytes: mime_type="text/plain; charset=...")

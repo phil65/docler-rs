@@ -8,8 +8,12 @@ mod embedded_images;
 pub mod html;
 #[cfg(feature = "pdf-inspector")]
 pub mod ocr_classifier;
+#[cfg(feature = "pdf-oxide")]
+mod page_layout;
 #[cfg(feature = "unpdf")]
 mod painted_images;
+#[cfg(feature = "pdf-oxide")]
+pub mod pdf_layout;
 #[cfg(feature = "pdf-oxide")]
 pub mod pdf_oxide;
 #[cfg(any(feature = "calamine", feature = "csv"))]
@@ -31,6 +35,8 @@ pub use csv::{Csv, CsvDelimiter};
 pub use html::Html;
 #[cfg(feature = "pdf-inspector")]
 pub use ocr_classifier::{OcrClassifier, PageClassification};
+#[cfg(feature = "pdf-oxide")]
+pub use pdf_layout::PdfLayout;
 #[cfg(feature = "pdf-oxide")]
 pub use pdf_oxide::PdfOxide;
 #[cfg(feature = "text")]

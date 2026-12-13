@@ -63,6 +63,12 @@ pub struct UnpdfConfig {}
 #[serde(deny_unknown_fields)]
 pub struct PdfOxideConfig {}
 
+/// Configuration for the local [`crate::PdfLayout`] PDF converter.
+#[cfg(feature = "pdf-oxide")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PdfLayoutConfig {}
+
 /// Configuration for the local [`crate::Undoc`] Office converter.
 #[cfg(feature = "undoc")]
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -315,6 +321,10 @@ pub enum ConverterConfig {
     /// Local PDF converter backed by `pdf_oxide`.
     #[cfg(feature = "pdf-oxide")]
     PdfOxide(PdfOxideConfig),
+    /// Local PDF converter that keeps the layout of pages: plain text with columns lined up by
+    /// spaces, for tables and invoices.
+    #[cfg(feature = "pdf-oxide")]
+    PdfLayout(PdfLayoutConfig),
     /// Local pure-Rust Microsoft Office converter backed by `undoc`.
     #[cfg(feature = "undoc")]
     Undoc(UndocConfig),
@@ -379,6 +389,9 @@ impl ConverterConfig {
 
             #[cfg(feature = "pdf-oxide")]
             Self::PdfOxide(_) => Ok(Arc::new(crate::PdfOxide::new())),
+
+            #[cfg(feature = "pdf-oxide")]
+            Self::PdfLayout(_) => Ok(Arc::new(crate::PdfLayout::new())),
 
             #[cfg(feature = "undoc")]
             Self::Undoc(_) => Ok(Arc::new(crate::Undoc::new())),

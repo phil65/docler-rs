@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Rebuild the binary corpus documents from sources/ (needs pandoc and LibreOffice;
-# SOFFICE overrides the LibreOffice command, default `libreoffice`).
+# Rebuild the binary corpus documents from sources/ (needs pandoc, LibreOffice and
+# Chrome; SOFFICE and CHROME override the commands, default `libreoffice` and `google-chrome`).
 # The outputs are committed: LibreOffice embeds dates and ids, so a rebuild changes bytes
 # and usually the expected output too. Rebuild only to add or change a document, then
 # review the new expected files (DOCLER_BLESS=1, see README.md).
@@ -26,3 +26,5 @@ soffice --convert-to pdf --outdir . "$src/letterhead.fodt"
 soffice --convert-to ods --outdir . "$src/workbook.fods"
 soffice --convert-to xlsx --outdir . "$src/workbook.fods"
 soffice --convert-to xls --outdir . "$src/workbook.fods"
+
+"${CHROME:-google-chrome}" --headless=new --no-pdf-header-footer --print-to-pdf=layout.pdf "$src/layout.html" 2>/dev/null

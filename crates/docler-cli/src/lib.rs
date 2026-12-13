@@ -8,8 +8,8 @@ use std::sync::Arc;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use docler::{
     AzureDocIntelligence, Calamine, Converter, ConverterConfig, Csv, DataLab, DoclingServe,
-    Document, ExportOptions, Html, LlamaParse, MarkerStyle, Mistral, OcrClassifier, PdfOxide,
-    RenderOptions, Request, Source, Text, Undoc, Unpdf, Upstage, convert, pdf,
+    Document, ExportOptions, Html, LlamaParse, MarkerStyle, Mistral, OcrClassifier, PdfLayout,
+    PdfOxide, RenderOptions, Request, Source, Text, Undoc, Unpdf, Upstage, convert, pdf,
 };
 
 #[derive(Parser)]
@@ -97,6 +97,7 @@ fn resolve_converter(spec: &str) -> Result<Arc<dyn Converter>, String> {
     match spec {
         "unpdf" => Ok(Arc::new(Unpdf)),
         "pdf_oxide" | "pdf-oxide" => Ok(Arc::new(PdfOxide)),
+        "pdf_layout" | "pdf-layout" => Ok(Arc::new(PdfLayout)),
         "undoc" => Ok(Arc::new(Undoc)),
         "html" => Ok(Arc::new(Html)),
         "text" => Ok(Arc::new(Text)),
@@ -119,7 +120,7 @@ fn resolve_converter(spec: &str) -> Result<Arc<dyn Converter>, String> {
             .map(|c| Arc::new(c) as Arc<dyn Converter>)
             .map_err(|e| e.to_string()),
         other => Err(format!(
-            "unknown converter `{other}` (available: unpdf, pdf_oxide, undoc, html, text, calamine, csv, mistral, azure, \
+            "unknown converter `{other}` (available: unpdf, pdf_oxide, pdf_layout, undoc, html, text, calamine, csv, mistral, azure, \
              docling_serve, datalab, upstage, llamaparse; or a JSON config file)"
         )),
     }

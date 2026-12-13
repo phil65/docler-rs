@@ -1,0 +1,235 @@
+use std::borrow::Cow;
+use std::collections::HashMap;
+
+use async_trait::async_trait;
+use pdf_oxide::PdfDocument;
+use pdf_oxide::layout::TextChar;
+use secrecy::ExposeSecret as _;
+
+use super::page_layout::{Glyph, layout_text};
+use super::pdf_oxide::{map_error, open, page_indices};
+use crate::converter::{
+    Capabilities, Converter, Numbering, Request, Selection, Source, strip_mime_params,
+};
+use crate::error::{Error, Result};
+use crate::model::{PageUnit, RawDocument, RawPage};
+
+const CONVERTER_NAME: &str = "pdf_layout";
+const PDF_MIME: &str = "application/pdf";
+
+/// Local PDF converter that keeps the layout of pages instead of guessing their structure:
+/// each page is one code block of plain text, with columns lined up by spaces.
+///
+/// Meant for tables, invoices and other pages whose meaning is in where things stand:
+/// Markdown converters lose empty cells and merged headers there. Columns of prose stay side
+/// by side, and drawn things (ticked boxes, lines) are not in it. A page without text (a
+/// scan) is empty.
+#[derive(Debug, Clone, Default)]
+pub struct PdfLayout;
+
+impl PdfLayout {
+    /// Create a new [`PdfLayout`] converter.
+    #[must_use]
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+#[async_trait]
+impl Converter for PdfLayout {
+    fn name(&self) -> Cow<'_, str> {
+        Cow::Borrowed(CONVERTER_NAME)
+    }
+
+    fn mime_types(&self) -> Vec<Cow<'_, str>> {
+        vec![Cow::Borrowed(PDF_MIME)]
+    }
+
+    fn capabilities(&self, mime_type: &str) -> Option<Capabilities> {
+        if strip_mime_params(mime_type).eq_ignore_ascii_case(PDF_MIME) {
+            Some(Capabilities {
+                unit: PageUnit::PdfPage,
+                page_selection: Selection::Native,
+                numbering: Numbering::Source,
+                password: true,
+                images: false,
+                remote: false,
+                price_per_page_usd: None,
+            })
+        } else {
+            None
+        }
+    }
+
+    async fn convert_raw(&self, src: &Source, req: &Request) -> Result<RawDocument> {
+        let data = src.data.to_vec();
+        let password = req.password.as_ref().map(|s| s.expose_secret().to_owned());
+        let requested_pages = req.resolved_pages().map(<[u32]>::to_vec);
+
+        tokio::task::spawn_blocking(move || {
+            convert_blocking(data, password.as_deref(), requested_pages)
+        })
+        .await
+        .map_err(|e| Error::Backend {
+            converter: CONVERTER_NAME.to_owned(),
+            message: format!("pdf_layout task panicked: {e}"),
+        })?
+    }
+}
+
+fn convert_blocking(
+    data: Vec<u8>,
+    password: Option<&str>,
+    requested_pages: Option<Vec<u32>>,
+) -> Result<RawDocument> {
+    let (doc, page_count) = open(data, password, CONVERTER_NAME)?;
+    let pages = page_indices(requested_pages, page_count)?
+        .into_iter()
+        .map(|(number, index)| Ok(RawPage::new(number, page_markdown(&doc, index)?)))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(RawDocument {
+        pages,
+        page_count: Some(page_count),
+        ..RawDocument::default()
+    })
+}
+
+fn page_markdown(doc: &PdfDocument, page_index: usize) -> Result<String> {
+    let error = |err| map_error(err, CONVERTER_NAME);
+    let (x0, y0, x1, y1) = doc.get_page_media_box(page_index).map_err(error)?;
+    let on_page = |c: &TextChar| {
+        (x0.min(x1)..=x0.max(x1)).contains(&c.origin_x)
+            && (y0.min(y1)..=y0.max(y1)).contains(&c.origin_y)
+    };
+    let chars = doc.extract_chars(page_index).map_err(error)?;
+    let chars: Vec<&TextChar> = chars.iter().filter(|c| on_page(c)).collect();
+    let flips = Flips::of(&chars);
+    let mut fonts: HashMap<&str, u32> = HashMap::new();
+    let glyphs: Vec<Glyph> = chars
+        .iter()
+        .map(|c| {
+            let next = u32::try_from(fonts.len()).unwrap_or(u32::MAX);
+            glyph(c, *fonts.entry(&c.font_name).or_insert(next), &flips)
+        })
+        .collect();
+    Ok(code_block(&layout_text(&glyphs)))
+}
+
+fn glyph(c: &TextChar, font: u32, flips: &Flips) -> Glyph {
+    // pdf_oxide's widths are only the horizontal part: none for vertical text
+    let cos = c.rotation_degrees.to_radians().cos().abs();
+    let along = |width: f32| (cos > 0.2 && width > 0.0).then_some(width / cos);
+    Glyph {
+        ch: c.char,
+        x: c.origin_x,
+        y: c.origin_y,
+        width: along(c.advance_width),
+        advance: along(c.rendered_advance),
+        size: c.font_size,
+        font,
+        angle: flips.angle(c),
+    }
+}
+
+/// Whether the page's transformation (CTM) of rotated text mirrors it.
+///
+/// `pdf_oxide` (0.3.78) composes text matrix and CTM in the wrong order. Where both mirror,
+/// as in every PDF of Chrome or cairo (their y axis points down), angles have the wrong sign:
+/// text going up is said to go down. Positions are right.
+struct Flips {
+    by_angle: HashMap<i32, bool>,
+    page: bool,
+}
+
+impl Flips {
+    fn of(chars: &[&TextChar]) -> Self {
+        let mut by_angle: HashMap<i32, Vec<&TextChar>> = HashMap::new();
+        for c in chars {
+            by_angle.entry(angle_key(c)).or_default().push(c);
+        }
+        let votes: HashMap<i32, i32> = by_angle
+            .into_iter()
+            .map(|(angle, chars)| {
+                let votes = chars.windows(3).filter_map(|c| mirrors(c[0], c[1], c[2]));
+                (
+                    angle,
+                    votes.map(|mirrors| if mirrors { 1 } else { -1 }).sum(),
+                )
+            })
+            .collect();
+        Self {
+            page: votes.values().sum::<i32>() > 0,
+            by_angle: votes
+                .into_iter()
+                .filter(|&(_, votes)| votes != 0) // E.g. a single line: as the rest of the page
+                .map(|(angle, votes)| (angle, votes > 0))
+                .collect(),
+        }
+    }
+
+    fn angle(&self, c: &TextChar) -> f32 {
+        let mirrors = self.by_angle.get(&angle_key(c)).unwrap_or(&self.page);
+        if *mirrors {
+            -c.rotation_degrees
+        } else {
+            c.rotation_degrees
+        }
+    }
+}
+
+#[allow(clippy::cast_possible_truncation)]
+fn angle_key(c: &TextChar) -> i32 {
+    c.rotation_degrees.round() as i32
+}
+
+/// Whether the CTM of three characters mirrors, if they tell: it maps the distances between
+/// their origins in the text matrix to those on the page.
+fn mirrors(a: &TextChar, b: &TextChar, c: &TextChar) -> Option<bool> {
+    let [a_matrix, b_matrix, c_matrix] = [a.matrix?, b.matrix?, c.matrix?];
+    if a_matrix[..4] != b_matrix[..4] || a_matrix[..4] != c_matrix[..4] {
+        return None;
+    }
+    let text = |to: [f32; 6]| (to[4] - a_matrix[4], to[5] - a_matrix[5]);
+    let page = |to: &TextChar| (to.origin_x - a.origin_x, to.origin_y - a.origin_y);
+    let ((ux, uy), (vx, vy)) = (text(b_matrix), text(c_matrix));
+    let ((px, py), (qx, qy)) = (page(b), page(c));
+    let cross = ux * vy - uy * vx;
+    if cross.abs() < 1.0 {
+        return None; // On one line
+    }
+    let x_axis = ((vy * px - uy * qx) / cross, (vy * py - uy * qy) / cross);
+    let y_axis = ((ux * qx - vx * px) / cross, (ux * qy - vx * py) / cross);
+    let (x_length, y_length) = (x_axis.0.hypot(x_axis.1), y_axis.0.hypot(y_axis.1));
+    let dot = x_axis.0 * y_axis.0 + x_axis.1 * y_axis.1;
+    // Else the characters have different CTMs
+    let keeps_shapes = x_length > 0.0
+        && (x_length / y_length - 1.0).abs() < 0.05
+        && dot.abs() < 0.05 * x_length * y_length;
+    keeps_shapes.then_some(x_axis.0 * y_axis.1 - x_axis.1 * y_axis.0 < 0.0)
+}
+
+/// `text` as a fenced code block, so that Markdown keeps its spaces and line ends.
+fn code_block(text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    let longest_run = text
+        .split(|c| c != '`')
+        .map(str::len)
+        .max()
+        .unwrap_or_default();
+    let fence = "`".repeat(longest_run.max(2) + 1);
+    format!("{fence}text\n{text}\n{fence}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_code_block_is_not_closed_by_its_text() {
+        assert_eq!(code_block(""), "");
+        assert_eq!(code_block("a  b"), "```text\na  b\n```");
+        assert_eq!(code_block("x ``` y"), "````text\nx ``` y\n````");
+    }
+}

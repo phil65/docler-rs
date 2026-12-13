@@ -118,11 +118,16 @@ mock tests.
 - [x] `Csv`: CSV/TSV into one `Whole` table, delimiter configurable or detected.
 - [x] Python config generator: string enums (`Literal` aliases) and nullable `$ref` fields.
 
+## Phase 9: Layout text (v0.6)
+
+- [x] `PdfLayout`: plain text with columns lined up by spaces, also for sideways pages.
+- [ ] Render a page or a region of it as an image, for forms and diagrams.
+- [ ] Blocks with bounding boxes, only to know which region to render.
+
 ## Later (v0.2+)
 
 - `pdfboss-output` as a light text-only PDF backend (21 crates; no images).
 - `anydoc` as a `PageUnit::Whole` backend for odt / rtf / epub (no boundaries available).
-- Chunkers that split on `Page` boundaries.
 - HTTP/MCP server.
 - Remote input (`opendal`: s3, gs, http).
 - Local OCR (pdf-inspector `ocr` feature or kreuzberg) behind an explicit opt-in feature.

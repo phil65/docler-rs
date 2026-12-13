@@ -33,7 +33,7 @@ The test fails for a corpus document without a case, and for an expected file wi
 
 ## Sources
 
-The binary documents are built from `sources/` with pandoc and LibreOffice (`./build.sh`):
+The binary documents are built from `sources/` with pandoc, LibreOffice and Chrome (`./build.sh`):
 
 | Document | From |
 |---|---|
@@ -41,6 +41,7 @@ The binary documents are built from `sources/` with pandoc and LibreOffice (`./b
 | `slides.pptx`, `slides.ppt`, `slides.pdf` | `sources/slides.md` (title slide, list, table, image, speaker notes) |
 | `long.pdf` | `sources/long.md` (4 pages, text running across page breaks) |
 | `columns.pdf` | `sources/columns.fodt` (two columns, running header and page-number footer) |
+| `layout.pdf` | `sources/layout.html` (an invoice with blocks side by side; a table with merged headers and empty cells, upright and printed sideways) |
 | `letterhead.pdf` | `sources/letterhead.fodt` (2 pages, one logo painted in the header of each) |
 | `workbook.xlsx`, `workbook.xls`, `workbook.ods` | `sources/workbook.fods` (merged title, numbers, dates, formulas, percentages, Unicode, hidden sheet) |
 

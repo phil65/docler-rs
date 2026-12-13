@@ -58,6 +58,14 @@ class PdfOxideConfig(_ConfigBase):
     type: Literal["pdf_oxide"] = "pdf_oxide"
 
 
+class PdfLayoutConfig(_ConfigBase):
+    """Local PDF converter that keeps the layout of pages: plain text with columns lined up by
+    spaces, for tables and invoices.
+    """
+
+    type: Literal["pdf_layout"] = "pdf_layout"
+
+
 class UndocConfig(_ConfigBase):
     """Local pure-Rust Microsoft Office converter backed by `undoc`."""
 
@@ -179,6 +187,7 @@ class RouterConfig(_ConfigBase):
 ConverterConfig: TypeAlias = Annotated[
     UnpdfConfig
     | PdfOxideConfig
+    | PdfLayoutConfig
     | UndocConfig
     | HtmlConfig
     | TextConfig
@@ -211,6 +220,7 @@ __all__ = [
     "HybridConfig",
     "LlamaParseConfig",
     "MistralConfig",
+    "PdfLayoutConfig",
     "PdfOxideConfig",
     "RouteConfig",
     "RouterConfig",

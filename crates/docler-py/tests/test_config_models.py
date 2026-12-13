@@ -21,6 +21,7 @@ from docler_rs.config import (
     HybridConfig,
     LlamaParseConfig,
     MistralConfig,
+    PdfLayoutConfig,
     PdfOxideConfig,
     RouteConfig,
     RouterConfig,
@@ -37,6 +38,7 @@ GENERATOR_SCRIPT = CRATE_ROOT / "scripts" / "generate_config_models.py"
 TAG_TO_MODEL: dict[str, type[pydantic.BaseModel]] = {
     "unpdf": UnpdfConfig,
     "pdf_oxide": PdfOxideConfig,
+    "pdf_layout": PdfLayoutConfig,
     "undoc": UndocConfig,
     "html": HtmlConfig,
     "text": TextConfig,

@@ -1,0 +1,28 @@
+{
+  "images": [],
+  "metadata": {
+    "author": "Corpus Author",
+    "converter": "pdf_layout",
+    "mime_type": "application/pdf",
+    "page_count": 2,
+    "source": "report.pdf",
+    "title": "Quarterly Field Report"
+  },
+  "pages": [
+    {
+      "chars": 904,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 1
+    },
+    {
+      "chars": 304,
+      "extra": {},
+      "label": null,
+      "needs_ocr": null,
+      "number": 2
+    }
+  ],
+  "unit": "pdf_page"
+}

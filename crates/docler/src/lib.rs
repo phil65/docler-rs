@@ -20,8 +20,6 @@ pub mod route;
 pub use backends::local::Calamine;
 #[cfg(feature = "html")]
 pub use backends::local::Html;
-#[cfg(feature = "pdf-oxide")]
-pub use backends::local::PdfOxide;
 #[cfg(feature = "text")]
 pub use backends::local::Text;
 #[cfg(feature = "undoc")]
@@ -32,6 +30,8 @@ pub use backends::local::Unpdf;
 pub use backends::local::{Csv, CsvDelimiter};
 #[cfg(feature = "pdf-inspector")]
 pub use backends::local::{OcrClassifier, PageClassification};
+#[cfg(feature = "pdf-oxide")]
+pub use backends::local::{PdfLayout, PdfOxide};
 #[cfg(feature = "azure")]
 pub use backends::remote::AzureDocIntelligence;
 #[cfg(feature = "datalab")]
