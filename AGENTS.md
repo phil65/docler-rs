@@ -7,6 +7,11 @@ Markdown **with real page / slide / sheet boundaries** (`Vec<Page>` + `PageUnit`
 shared async `Converter` API and enforced core `pipeline`. See [SPEC.md](SPEC.md) and
 [PLAN.md](PLAN.md) for the full design and roadmap.
 
+The docs site (`docs/site/`, `zensical.toml`, published by `docs.yml` to <https://phil65.github.io/docler-rs/>)
+includes sections of the README and of `crates/docler-py/README.md` (`<!-- --8<-- [start:name] -->` markers):
+edit the text there. Preview with `uvx zensical serve`. Links between README sections use the site's URL.
+`docs.yml` adds the rustdoc of `docler` under `/rust/`. The rest of `docs/` is not published.
+
 ## Layout
 
 - `crates/docler/` — library crate (`model`, `error`, `converter`, `pipeline`, `pdf`, `markdown`,

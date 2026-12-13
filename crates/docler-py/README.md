@@ -7,6 +7,8 @@ All conversions run on Rust's Tokio runtime without blocking the Python `asyncio
 holding the GIL, so `asyncio.gather(...)` converts documents concurrently. `convert`,
 `Converter.convert`, `pdf_info` and `render_pages` are ordinary coroutines: `asyncio.run(convert("a.pdf"))` works.
 
+Documentation: <https://phil65.github.io/docler-rs/>
+
 ## Installation
 
 Requires Python 3.14+.
@@ -18,6 +20,8 @@ uv add docler-rs
 ```
 
 ## Quick Start
+
+<!-- --8<-- [start:quickstart] -->
 
 ```python
 import asyncio
@@ -52,6 +56,8 @@ asyncio.run(main())
 
 `source` accepts a `str`, `os.PathLike` (read asynchronously off the event loop), or raw `bytes`
 (with optional `mime_type` and `filename` hints).
+
+<!-- --8<-- [end:quickstart] -->
 
 ## Command Line
 
@@ -122,6 +128,8 @@ Secrets passed via `api_key` are wrapped in `SecretString` internally and are ne
 
 ### Typed configs
 
+<!-- --8<-- [start:typed] -->
+
 `docler_rs.config` provides generated Pydantic v2 models for every converter variant (plus the
 discriminated union `ConverterConfig` and `RouteConfig`), keeping Python configs in sync with
 Rust's `ConverterConfig` schema:
@@ -144,6 +152,8 @@ conv = docler_rs.Converter(cfg)
 API keys are typed as `pydantic.SecretStr | None`, so secrets stay redacted in `repr()` and
 standard serialization; `to_config_dict()` reveals them only when handing the config to Rust.
 
+<!-- --8<-- [end:typed] -->
+
 Regenerate `python/docler_rs/config.py` from the Rust schema after changing `ConverterConfig`:
 
 ```bash
@@ -153,6 +163,8 @@ uv run python scripts/generate_config_models.py --check
 ```
 
 ## Error Classes
+
+<!-- --8<-- [start:errors] -->
 
 All docler-specific exceptions inherit from `DoclerError(Exception)`:
 
@@ -171,6 +183,8 @@ All docler-specific exceptions inherit from `DoclerError(Exception)`:
 | `ContractError` | Backend violated the docler pipeline contract |
 
 Filesystem I/O errors raise Python's standard `OSError` (e.g. `FileNotFoundError`).
+
+<!-- --8<-- [end:errors] -->
 
 ## Development
 

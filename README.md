@@ -4,6 +4,10 @@ A unified async Rust library and CLI for converting documents (PDF, Office, spre
 HTML, Markdown, plain text, and images via OCR) into
 Markdown **with real page, slide, and sheet boundaries**.
 
+Documentation: <https://phil65.github.io/docler-rs/> · Rust API: <https://phil65.github.io/docler-rs/rust/docler/>
+
+<!-- --8<-- [start:features] -->
+
 - **Pages are data, not string markers:** converters return `Vec<Page>` with 1-based source page
   numbers and an explicit `PageUnit` (`PdfPage`, `Slide`, `Sheet`, `ExplicitBreak`, `Whole`).
   Markdown page-break markers (`<!-- docler:page_break {"next_page":N} -->`, byte-for-byte
@@ -16,7 +20,11 @@ Markdown **with real page, slide, and sheet boundaries**.
 - **Hybrid PDF conversion:** `HybridPdf` classifies pages locally with `pdf-inspector` and routes
   only scanned/image-only pages to a paid OCR backend, running local and remote halves concurrently.
 
+<!-- --8<-- [end:features] -->
+
 ## Backends
+
+<!-- --8<-- [start:backends] -->
 
 Every backend is gated behind a Cargo feature (`default = ["unpdf", "undoc", "html", "text", "calamine", "csv", "config"]`,
 `local`, `remote`, `all`):
@@ -69,7 +77,11 @@ and Azure varies by model/region).*
 > ods/xlsb/xlsm, hidden-sheet flags and pictures. CSV becomes one table; the delimiter is
 > detected (`,` `;` tab `|`) unless configured (`{"type": "csv", "delimiter": "semicolon"}`).
 
+<!-- --8<-- [end:backends] -->
+
 ## Quick Start (Library)
+
+<!-- --8<-- [start:rust] -->
 
 ```rust
 use docler::{RenderOptions, Request, Source, Unpdf, convert};
@@ -129,10 +141,14 @@ Unknown fields are rejected (`deny_unknown_fields`), API keys are stored as `Sec
 never serialized back out, and environment-variable API keys are refused when a config overrides
 `base_url` without an explicit `api_key`.
 
+<!-- --8<-- [end:rust] -->
+
 ## CLI (`docler-cli`)
 
+<!-- --8<-- [start:cli] -->
+
 The same CLI ships in the Python package (without `serve`): `uvx docler-rs convert report.pdf`
-runs it without installing anything (see the [Python README](crates/docler-py/README.md)).
+runs it without installing anything (see the [Python page](https://phil65.github.io/docler-rs/python/)).
 
 ```bash
 # Inspect MIME type, page count, encryption, and per-page OCR status
@@ -157,9 +173,14 @@ docler schema
 docler serve --host 127.0.0.1 --port 8000
 ```
 
+<!-- --8<-- [end:cli] -->
+
 ## HTTP API & Docker
 
+<!-- --8<-- [start:http] -->
+
 `docler serve` (implemented in `crates/docler-server`) exposes:
+
 - `GET /health`, `GET /ready` (open)
 - `POST /v1/convert` (`multipart/form-data`: `file`, `converter` JSON, optional `pages`, `pdf_password`, `languages`, `images=inline|none`, `markers=docler|comment|none`)
 - `POST /v1/pdf/metadata` (`multipart/form-data`: `file`, optional `pdf_password`)
@@ -167,6 +188,7 @@ docler serve --host 127.0.0.1 --port 8000
 - `GET /v1/schema`
 
 Security defaults:
+
 - Binding on a non-loopback host (`0.0.0.0`, etc.) requires `DOCLER_API_TOKEN` (`Authorization: Bearer <token>`, verified in constant time before parsing request bodies).
 - Clients cannot set `base_url` or `endpoint` in `/v1/convert` converter configs (`400 Bad Request`).
 - Clients may only use the converters in `DOCLER_API_CONVERTERS` (comma-separated config types,
@@ -187,10 +209,14 @@ docker run -p 8000:8000 -e DOCLER_API_TOKEN=change-me ghcr.io/phil65/docler-rs/d
 
 Allow a paid backend by passing its key and adding it to the list, e.g.
 `-e MISTRAL_API_KEY=... -e DOCLER_API_CONVERTERS=unpdf,undoc,html,text,hybrid,mistral`.
-The [Dockerfile](Dockerfile), [compose.yml](compose.yml) (reads `.env`) and
-[publish workflow](.github/workflows/publish_docker.yml) are in the repo.
+The [Dockerfile](https://github.com/phil65/docler-rs/blob/main/Dockerfile), [compose.yml](https://github.com/phil65/docler-rs/blob/main/compose.yml) (reads `.env`) and
+[publish workflow](https://github.com/phil65/docler-rs/blob/main/.github/workflows/publish_docker.yml) are in the repo.
+
+<!-- --8<-- [end:http] -->
 
 ## Environment Variables
+
+<!-- --8<-- [start:env] -->
 
 | Backend | Environment Variable(s) |
 |---|---|
@@ -200,6 +226,8 @@ The [Dockerfile](Dockerfile), [compose.yml](compose.yml) (reads `.env`) and
 | `Upstage` | `UPSTAGE_API_KEY` |
 | `LlamaParse` | `LLAMAPARSE_API_KEY` |
 | `DoclingServe` | `DOCLING_SERVE_ENDPOINT` (optional in live tests; defaults to `http://localhost:5001`) |
+
+<!-- --8<-- [end:env] -->
 
 ## Development & Live Tests
 

@@ -1,0 +1,38 @@
+# Command line
+
+`uvx docler-rs` runs the command line without installing it. `pip install docler-rs` installs it, as
+`docler-rs` and `docler`. The Rust build also has `serve`, the [HTTP server](http.md):
+
+```bash
+cargo install --git https://github.com/phil65/docler-rs docler-cli
+```
+
+--8<-- "README.md:cli"
+
+## Options
+
+`docler convert FILE...`
+
+| Option | |
+|---|---|
+| `-c`, `--converter` | name of a [converter](converters.md), or a JSON file with a [configuration](configuration.md). The default is `unpdf`, which only reads PDF. |
+| `--pages` | `1-3,5,8-` |
+| `--password` | of an encrypted PDF |
+| `--no-images` | don't extract images |
+| `-o`, `--output FILE` | instead of stdout |
+| `--export-dir DIR` | write `document.md` and the images; with several files, one folder for each |
+| `--markers` | [page markers](pages.md#markers-in-markdown): `docler` (default), `comment` or `none` |
+| `--json` | the pages, images and metadata as JSON instead of Markdown |
+
+`docler render FILE`
+
+| Option | |
+|---|---|
+| `--pages` | required |
+| `--region` | `left,top,right,bottom` as fractions of the page; `0,0.5,1,1` is the lower half |
+| `--dpi` | default 150 |
+| `--max-size` | most pixels of the longer side |
+| `--password` | of an encrypted PDF |
+| `-o`, `--output-dir DIR` | default: the current folder; the files are named `<file>-p<page>.png` |
+
+The exit code is 0 on success, 1 when a command fails, and 2 for wrong arguments.
