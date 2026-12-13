@@ -124,6 +124,8 @@ mock tests.
 - [x] `render_pages` / `docler render`: a page or a region of it as an image, for forms and
   diagrams.
 - [ ] Blocks with bounding boxes, only to know which region to render.
+- [ ] Report pdf_oxide's wrong rotation sign
+  ([draft](docs/upstream/pdf_oxide-rotation-sign.md)), then drop our workaround.
 
 ## Later (v0.2+)
 
