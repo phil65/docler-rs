@@ -29,6 +29,23 @@ def _run(*args: str | Path, command: list[str] | None = None) -> subprocess.Comp
     )
 
 
+def test_render_writes_an_image_per_page(tmp_path: Path) -> None:
+    pdf = FIXTURES / "pdf_sample_page_nums.pdf"
+    proc = _run("render", pdf, "--pages", "1,3", "--max-size", "200", "-o", tmp_path / "out")
+    assert proc.returncode == 0, proc.stderr
+    files = sorted((tmp_path / "out").iterdir())
+    assert [file.name for file in files] == [f"{pdf.stem}-p1.png", f"{pdf.stem}-p3.png"]
+    assert all(file.read_bytes().startswith(b"\x89PNG") for file in files)
+    assert proc.stdout.split() == [str(file) for file in files]
+
+
+@pytest.mark.parametrize("region", ["0,0,1", "0,0.5,1,0.5", "a,0,1,1"])
+def test_render_refuses_a_bad_region(region: str) -> None:
+    proc = _run("render", FIXTURES / "pdf_sample.pdf", "--pages", "1", "--region", region)
+    assert proc.returncode == 2
+    assert "--region" in proc.stderr
+
+
 @pytest.mark.parametrize("name", ["docler-rs", "docler"])
 def test_console_scripts_are_installed(name: str) -> None:
     script = _script(name)

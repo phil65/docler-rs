@@ -138,6 +138,62 @@ impl PyImage {
     }
 }
 
+/// A page of a PDF, or a region of it, rendered as an image.
+#[pyclass(frozen, name = "PageImage", module = "docler_rs")]
+pub struct PyPageImage {
+    pub(crate) inner: docler::PageImage,
+}
+
+#[pymethods]
+impl PyPageImage {
+    /// 1-based source page number.
+    #[getter]
+    fn page(&self) -> u32 {
+        self.inner.page
+    }
+
+    /// Width in pixels.
+    #[getter]
+    fn width(&self) -> u32 {
+        self.inner.width
+    }
+
+    /// Height in pixels.
+    #[getter]
+    fn height(&self) -> u32 {
+        self.inner.height
+    }
+
+    /// Image MIME type (`"image/png"`).
+    #[getter]
+    fn mime_type(&self) -> &'static str {
+        docler::PageImage::MIME_TYPE
+    }
+
+    /// Image bytes.
+    #[getter]
+    fn data<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.inner.data)
+    }
+
+    /// What the page has and the renderer could not paint (e.g. `["3 images"]`).
+    #[getter]
+    fn missing(&self) -> Vec<String> {
+        self.inner.missing.clone()
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "PageImage(page={}, width={}, height={}, size={}, missing={:?})",
+            self.inner.page,
+            self.inner.width,
+            self.inner.height,
+            self.inner.data.len(),
+            self.inner.missing,
+        )
+    }
+}
+
 /// A converted document with structured pages, images, and metadata.
 #[pyclass(frozen, name = "Document", module = "docler_rs")]
 pub struct PyDocument {

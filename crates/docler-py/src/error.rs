@@ -1,5 +1,5 @@
 use pyo3::create_exception;
-use pyo3::exceptions::PyException;
+use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
 
 create_exception!(
@@ -102,6 +102,7 @@ pub fn docler_err_to_py(py: Python<'_>, err: docler::Error) -> PyErr {
         docler::Error::InvalidPageSelection { .. } => {
             InvalidPageSelectionError::new_err(err.to_string())
         }
+        docler::Error::InvalidArgument(message) => PyValueError::new_err(message),
         docler::Error::MissingConfig(_) => MissingConfigError::new_err(err.to_string()),
         docler::Error::Pdf(_) => PdfError::new_err(err.to_string()),
         docler::Error::WrongPassword => WrongPasswordError::new_err(err.to_string()),

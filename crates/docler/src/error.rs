@@ -22,6 +22,9 @@ pub enum Error {
         page_count: Option<u32>,
     },
 
+    #[error("invalid argument: {0}")]
+    InvalidArgument(String),
+
     #[error("missing configuration: {0}")]
     MissingConfig(String),
 

@@ -146,6 +146,9 @@ docler convert budget.ods -c calamine --pages 2
 docler convert export.csv -c csv
 docler convert scan.pdf -c config.json --json
 
+# Render pages, or a region of them, as PNG images (forms, diagrams, scans)
+docler render form.pdf --pages 2 --region 0,0.5,1,1 -o ./out
+
 # List compiled-in converters and print ConverterConfig JSON Schema
 docler converters
 docler schema

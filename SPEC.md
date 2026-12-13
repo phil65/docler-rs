@@ -71,6 +71,7 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 | `azure` | `AzureDocIntelligence` | remote | `reqwest` |
 | `llamaparse` | `LlamaParse` | remote | `reqwest` |
 | `hybrid` | `HybridPdf` | classifier + local text converter + remote OCR converter | — |
+| `render` | `render_pages` (not a converter) | PDF pages as images | `unpdf 0.56` with `raster`, `standard-fonts` — +21 crates |
 | `config` | serde config + JSON schema | — | `serde`, `schemars` |
 | `local` / `remote` / `all` | bundles | — | — |
 
@@ -349,6 +350,20 @@ Of `pdf_oxide` it uses characters, not words: words of rotated text are wrong in
 so is the sign of the angle where CTM and text matrix both mirror (Chrome, cairo), which
 `pdf_layout.rs` corrects (`Flips`).
 
+### Page images
+
+`render_pages` (feature `render`, `page_image.rs`) renders pages, or a region of them given in
+fractions of the page, as PNG. It is not a converter: the caller picks the pages after reading the
+text. `PageImage::missing` names what the renderer could not paint. There is no HTTP endpoint.
+
+Renderers compared with Poppler on 65 pages (none crashed):
+
+| Renderer | Crates added | Result |
+|---|---|---|
+| `unpdf` (`raster`) | 21 | every page right, 13 ms per page (median), reports what it left out |
+| `hayro` | 34 | fine |
+| `pdf_oxide` | 46 | one page garbled, one blank |
+
 ### Remote
 
 Endpoints below are what Python `docler` 2.5.2 uses. Each must be re-checked against the vendor's
@@ -446,6 +461,7 @@ pub enum Error {
 docler convert <path>... -c <converter|config.json> [--pages 1-5] [-o out.md | --export-dir DIR]
               [--markers docler|comment|none] [--json]
 docler info <path>          # MIME, page count, encryption, per-page needs_ocr (pdf-inspector)
+docler render <path> --pages 2 [--region l,t,r,b] [--dpi 150] [--max-size N] [-o DIR]   # PNG per page
 docler converters           # compiled-in converters, MIME types, capabilities
 docler schema               # JSON schema of ConverterConfig
 ```

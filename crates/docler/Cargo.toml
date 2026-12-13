@@ -13,6 +13,8 @@ categories = ["text-processing", "parsing"]
 [features]
 default = ["unpdf", "undoc", "html", "text", "calamine", "csv", "config"]
 unpdf = ["dep:unpdf"]
+# PDF pages as images (unpdf's renderer)
+render = ["unpdf", "unpdf/raster", "unpdf/standard-fonts"]
 pdf-oxide = ["dep:pdf_oxide"]
 pdf-inspector = ["dep:pdf-inspector"]
 undoc = ["dep:undoc"]
@@ -31,7 +33,7 @@ hybrid = ["pdf-inspector"]
 config = ["dep:schemars"]
 local = ["unpdf", "pdf-oxide", "pdf-inspector", "undoc", "html", "text", "calamine", "csv"]
 remote = ["datalab", "upstage", "docling-serve", "mistral", "azure", "llamaparse"]
-all = ["local", "remote", "hybrid", "config"]
+all = ["local", "remote", "hybrid", "config", "render"]
 
 [dependencies]
 async-trait.workspace = true

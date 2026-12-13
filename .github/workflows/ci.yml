@@ -62,6 +62,7 @@ jobs:
           - "--no-default-features --features llamaparse"
           - "--no-default-features --features hybrid"
           - "--no-default-features --features config"
+          - "--no-default-features --features render"
           - "--all-features"
     steps:
       - name: Checkout repository

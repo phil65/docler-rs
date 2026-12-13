@@ -431,3 +431,27 @@ def test_document_pages_and_images_are_built_once() -> None:
         assert [p.number for p in doc.pages] == list(range(1, len(doc) + 1))
 
     asyncio.run(run())
+
+
+def test_render_pages() -> None:
+    async def render() -> None:
+        pdf = FIXTURES / "pdf_sample_page_nums.pdf"
+        images = await docler_rs.render_pages(pdf, "2-3", max_size=300)
+        assert [image.page for image in images] == [2, 3]
+        for image in images:
+            assert max(image.width, image.height) == 300
+            assert image.mime_type == "image/png"
+            assert image.data.startswith(b"\x89PNG")
+            assert image.missing == []
+        [half] = await docler_rs.render_pages(pdf.read_bytes(), "2", region=(0, 0.5, 1, 1))
+        [whole] = await docler_rs.render_pages(pdf, "2")
+        assert half.width == whole.width
+        assert abs(whole.height - 2 * half.height) <= 1
+        with pytest.raises(ValueError, match="region"):
+            await docler_rs.render_pages(pdf, "1", region=(0.5, 0, 0.5, 1))
+        with pytest.raises(docler_rs.InvalidPageSelectionError):
+            await docler_rs.render_pages(pdf, "99")
+        with pytest.raises(docler_rs.WrongPasswordError):
+            await docler_rs.render_pages(FIXTURES / "sample_encrypted.pdf", "1")
+
+    asyncio.run(render())

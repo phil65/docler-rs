@@ -121,7 +121,8 @@ mock tests.
 ## Phase 9: Layout text (v0.6)
 
 - [x] `PdfLayout`: plain text with columns lined up by spaces, also for sideways pages.
-- [ ] Render a page or a region of it as an image, for forms and diagrams.
+- [x] `render_pages` / `docler render`: a page or a region of it as an image, for forms and
+  diagrams.
 - [ ] Blocks with bounding boxes, only to know which region to render.
 
 ## Later (v0.2+)

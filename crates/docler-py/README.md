@@ -5,7 +5,7 @@ and image documents to Markdown **with real page, slide, and sheet boundaries**.
 
 All conversions run on Rust's Tokio runtime without blocking the Python `asyncio` event loop or
 holding the GIL, so `asyncio.gather(...)` converts documents concurrently. `convert`,
-`Converter.convert` and `pdf_info` are ordinary coroutines: `asyncio.run(convert("a.pdf"))` works.
+`Converter.convert`, `pdf_info` and `render_pages` are ordinary coroutines: `asyncio.run(convert("a.pdf"))` works.
 
 ## Installation
 
@@ -21,7 +21,7 @@ uv add docler-rs
 
 ```python
 import asyncio
-from docler_rs import Converter, convert, pdf_info
+from docler_rs import Converter, convert, pdf_info, render_pages
 
 async def main() -> None:
     # One-off conversion (defaults to {"type": "unpdf"})
@@ -43,6 +43,10 @@ async def main() -> None:
     info = await pdf_info("report.pdf")
     print(info["page_count"], info["is_encrypted"])
 
+    # Look at what text can't carry (ticked boxes, diagrams, scans): the lower half of page 2
+    [image] = await render_pages("form.pdf", "2", region=(0, 0.5, 1, 1), max_size=1600)
+    print(image.width, image.height, image.mime_type, len(image.data))
+
 asyncio.run(main())
 ```
 
@@ -61,6 +65,7 @@ uvx docler-rs convert report.pdf --pages 3-5             # Markdown on stdout
 uvx docler-rs convert report.pdf --export-dir out        # out/document.md + image files
 uvx docler-rs convert deck.pptx -c undoc --markers none
 uvx docler-rs convert scan.pdf -c hybrid.json            # a ConverterConfig JSON file
+uvx docler-rs render form.pdf --pages 2 -o out           # out/form-p2.png
 uvx docler-rs converters                                 # compiled-in converters, prices
 ```
 

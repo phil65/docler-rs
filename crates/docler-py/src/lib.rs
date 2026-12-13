@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use docler::{
-    Converter as DoclerConverter, ConverterConfig, Request, Source, convert as docler_convert,
-    detect_mime_type, pdf,
+    Converter as DoclerConverter, ConverterConfig, PageImageOptions, PageSelection, Region,
+    Request, Source, convert as docler_convert, detect_mime_type, pdf,
 };
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -18,7 +18,7 @@ use secrecy::{ExposeSecret as _, SecretString};
 
 use crate::error::{ConfigError, DoclerError, docler_err_to_py, docler_err_to_py_detached};
 use crate::json_conv::{json_to_py, py_to_json};
-use crate::model::{PyDocument, PyImage, PyPage};
+use crate::model::{PyDocument, PyImage, PyPage, PyPageImage};
 
 enum InputSource {
     Path(PathBuf),
@@ -63,6 +63,13 @@ async fn load_source(
             }
             Ok(src)
         }
+    }
+}
+
+async fn load_bytes(input: InputSource) -> docler::Result<Bytes> {
+    match input {
+        InputSource::Path(path) => Ok(Bytes::from(tokio::fs::read(&path).await?)),
+        InputSource::Bytes(data) => Ok(data),
     }
 }
 
@@ -244,15 +251,7 @@ fn pdf_info<'py>(
     let password = password.map(SecretString::from);
 
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
-        let data = match input {
-            InputSource::Path(path) => Bytes::from(
-                tokio::fs::read(&path)
-                    .await
-                    .map_err(|e| docler_err_to_py_detached(docler::Error::from(e)))?,
-            ),
-            InputSource::Bytes(b) => b,
-        };
-
+        let data = load_bytes(input).await.map_err(docler_err_to_py_detached)?;
         let info = tokio::task::spawn_blocking(move || {
             pdf::inspect_pdf(&data, password.as_ref().map(SecretString::expose_secret))
         })
@@ -269,6 +268,47 @@ fn pdf_info<'py>(
             dict.set_item("author", info.author)?;
             Ok(dict.unbind())
         })
+    })
+}
+
+/// Render pages of a PDF, or a region of them, as PNG images off the event loop.
+#[pyfunction]
+#[pyo3(signature = (source, pages, *, region = None, dpi = 150.0, max_size = None, password = None))]
+fn render_pages<'py>(
+    py: Python<'py>,
+    source: &Bound<'py, PyAny>,
+    pages: &str,
+    region: Option<(f32, f32, f32, f32)>,
+    dpi: f32,
+    max_size: Option<u32>,
+    password: Option<String>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let input = extract_source(source)?;
+    let pages = PageSelection::parse(pages).map_err(|e| docler_err_to_py(py, e))?;
+    let region = match region {
+        Some((left, top, right, bottom)) => {
+            Region::new(left, top, right, bottom).map_err(|e| docler_err_to_py(py, e))?
+        }
+        None => Region::PAGE,
+    };
+    let options = PageImageOptions {
+        region,
+        dpi,
+        max_size,
+    };
+    let password = password.map(SecretString::from);
+
+    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        let data = load_bytes(input).await.map_err(docler_err_to_py_detached)?;
+        let images = tokio::task::spawn_blocking(move || {
+            let password = password.as_ref().map(SecretString::expose_secret);
+            docler::render_pages(&data, &pages, password, &options)
+        })
+        .await
+        .map_err(|e| DoclerError::new_err(format!("PDF rendering task failed: {e}")))?
+        .map_err(docler_err_to_py_detached)?;
+        let images = images.into_iter().map(|inner| PyPageImage { inner });
+        Ok(images.collect::<Vec<_>>())
     })
 }
 
@@ -312,8 +352,10 @@ fn _docler_rs(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyDocument>()?;
     m.add_class::<PyPage>()?;
     m.add_class::<PyImage>()?;
+    m.add_class::<PyPageImage>()?;
     m.add_function(wrap_pyfunction!(convert, m)?)?;
     m.add_function(wrap_pyfunction!(pdf_info, m)?)?;
+    m.add_function(wrap_pyfunction!(render_pages, m)?)?;
     m.add_function(wrap_pyfunction!(converters, m)?)?;
     m.add_function(wrap_pyfunction!(config_schema, m)?)?;
     m.add_function(wrap_pyfunction!(cli_main, m)?)?;

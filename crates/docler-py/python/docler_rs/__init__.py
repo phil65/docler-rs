@@ -15,6 +15,7 @@ from ._docler_rs import (
     InvalidPageSelectionError,
     MissingConfigError,
     Page,
+    PageImage,
     PdfError,
     UnsupportedError,
     WrongPasswordError,
@@ -25,6 +26,7 @@ from ._docler_rs import (
 from ._docler_rs import Converter as _NativeConverter
 from ._docler_rs import convert as _native_convert
 from ._docler_rs import pdf_info as _native_pdf_info
+from ._docler_rs import render_pages as _native_render_pages
 
 if TYPE_CHECKING:
     from . import config as config
@@ -94,6 +96,31 @@ async def pdf_info(source: _Source, *, password: str | None = None) -> dict[str,
     return await _native_pdf_info(source, password=password)
 
 
+async def render_pages(
+    source: _Source,
+    pages: str,
+    *,
+    region: tuple[float, float, float, float] | None = None,
+    dpi: float = 150,
+    max_size: int | None = None,
+    password: str | None = None,
+) -> list[PageImage]:
+    """Render pages of a PDF as PNG images: for forms, diagrams and scans.
+
+    Args:
+        source: Path or raw bytes of a PDF
+        pages: 1-based page selection, e.g. ``"4"`` or ``"1-3,5"``
+        region: Part of each page as ``(left, top, right, bottom)``, in fractions of its size
+            from the top left: ``(0, 0.5, 1, 1)`` is the lower half
+        dpi: Resolution (10 to 1200)
+        max_size: Most pixels of the longer side; lowers the resolution where needed
+        password: PDF password
+    """
+    return await _native_render_pages(
+        source, pages, region=region, dpi=dpi, max_size=max_size, password=password
+    )
+
+
 __all__ = [
     "BackendError",
     "ConfigError",
@@ -107,6 +134,7 @@ __all__ = [
     "InvalidPageSelectionError",
     "MissingConfigError",
     "Page",
+    "PageImage",
     "PdfError",
     "UnsupportedError",
     "WrongPasswordError",
@@ -116,6 +144,7 @@ __all__ = [
     "convert",
     "converters",
     "pdf_info",
+    "render_pages",
 ]
 
 

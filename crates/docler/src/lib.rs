@@ -12,6 +12,8 @@ pub mod error;
 pub mod hybrid;
 pub mod markdown;
 pub mod model;
+#[cfg(feature = "render")]
+pub mod page_image;
 pub mod pdf;
 pub mod pipeline;
 pub mod route;
@@ -62,6 +64,8 @@ pub use markdown::{
 pub use model::{
     Document, DocumentMetadata, Image, Page, PageUnit, RawDocument, RawPage, is_safe_image_id,
 };
+#[cfg(feature = "render")]
+pub use page_image::{PageImage, PageImageOptions, Region, render_pages};
 pub use pdf::PdfInfo;
 pub use pipeline::{convert, convert_dir, convert_many};
 pub use route::{MimePattern, RouteEntry, Router};

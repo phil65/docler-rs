@@ -8,8 +8,9 @@ use std::sync::Arc;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use docler::{
     AzureDocIntelligence, Calamine, Converter, ConverterConfig, Csv, DataLab, DoclingServe,
-    Document, ExportOptions, Html, LlamaParse, MarkerStyle, Mistral, OcrClassifier, PdfLayout,
-    PdfOxide, RenderOptions, Request, Source, Text, Undoc, Unpdf, Upstage, convert, pdf,
+    Document, ExportOptions, Html, LlamaParse, MarkerStyle, Mistral, OcrClassifier,
+    PageImageOptions, PageSelection, PdfLayout, PdfOxide, Region, RenderOptions, Request, Source,
+    Text, Undoc, Unpdf, Upstage, convert, pdf, render_pages,
 };
 
 #[derive(Parser)]
@@ -57,6 +58,42 @@ struct ConvertArgs {
     json: bool,
 }
 
+#[derive(Args)]
+struct RenderArgs {
+    /// PDF file.
+    path: PathBuf,
+    /// 1-based page selection (e.g. `4`, `1-3,5`).
+    #[arg(long)]
+    pages: String,
+    /// Part of the page, as fractions from its top left: `left,top,right,bottom`
+    /// (`0,0.5,1,1` is the lower half).
+    #[arg(long, value_parser = parse_region)]
+    region: Option<Region>,
+    /// Resolution in dots per inch.
+    #[arg(long, default_value_t = 150.0)]
+    dpi: f32,
+    /// Most pixels of the longer side.
+    #[arg(long)]
+    max_size: Option<u32>,
+    /// PDF password.
+    #[arg(long)]
+    password: Option<String>,
+    /// Directory for the images, named `<file>-p<page>.png`.
+    #[arg(short = 'o', long, default_value = ".")]
+    output_dir: PathBuf,
+}
+
+fn parse_region(input: &str) -> Result<Region, String> {
+    let edges: Vec<f32> = input
+        .split(',')
+        .map(|edge| edge.trim().parse().map_err(|e| format!("`{edge}`: {e}")))
+        .collect::<Result<_, _>>()?;
+    let [left, top, right, bottom] = edges[..] else {
+        return Err("expected left,top,right,bottom".to_owned());
+    };
+    Region::new(left, top, right, bottom).map_err(|e| e.to_string())
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Inspect a file's MIME type and (for PDFs) page count, encryption, and per-page OCR status.
@@ -67,6 +104,8 @@ enum Command {
     },
     /// Convert one or more documents to Markdown (or JSON).
     Convert(ConvertArgs),
+    /// Render PDF pages, or a region of them, as PNG images.
+    Render(RenderArgs),
     /// List compiled-in converters, their capabilities, and supported MIME types.
     Converters,
     /// Print the JSON Schema for `ConverterConfig`.
@@ -165,6 +204,7 @@ async fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
         Command::Info { path, password } => run_info(&path, password.as_deref()).await,
         Command::Convert(args) => run_convert(args).await,
+        Command::Render(args) => run_render(&args),
         Command::Converters => {
             run_converters();
             Ok(())
@@ -304,6 +344,31 @@ async fn run_convert(args: ConvertArgs) -> Result<(), String> {
         write_output(args.output, &md)?;
     }
 
+    Ok(())
+}
+
+fn run_render(args: &RenderArgs) -> Result<(), String> {
+    let name = args.path.display();
+    let data = std::fs::read(&args.path).map_err(|e| format!("{name}: {e}"))?;
+    let pages = PageSelection::parse(&args.pages).map_err(|e| e.to_string())?;
+    let options = PageImageOptions {
+        region: args.region.unwrap_or(Region::PAGE),
+        dpi: args.dpi,
+        max_size: args.max_size,
+    };
+    let images = render_pages(&data, &pages, args.password.as_deref(), &options)
+        .map_err(|e| format!("{name}: {e}"))?;
+    std::fs::create_dir_all(&args.output_dir).map_err(|e| e.to_string())?;
+    let stem = args.path.file_stem().unwrap_or_default().to_string_lossy();
+    for image in images {
+        let path = args.output_dir.join(format!("{stem}-p{}.png", image.page));
+        std::fs::write(&path, &image.data).map_err(|e| format!("{}: {e}", path.display()))?;
+        println!("{}", path.display());
+        if !image.missing.is_empty() {
+            let missing = image.missing.join(", ");
+            eprintln!("Warning: page {}: could not paint {missing}", image.page);
+        }
+    }
     Ok(())
 }
 

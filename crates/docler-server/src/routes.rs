@@ -37,9 +37,10 @@ impl ApiError {
 
     fn from_docler(err: Error) -> Self {
         let status = match &err {
-            Error::Unsupported { .. } | Error::InvalidPageSelection { .. } | Error::Pdf(_) => {
-                StatusCode::BAD_REQUEST
-            }
+            Error::Unsupported { .. }
+            | Error::InvalidPageSelection { .. }
+            | Error::InvalidArgument(_)
+            | Error::Pdf(_) => StatusCode::BAD_REQUEST,
             // Not 401: that status means a missing or wrong API token for this server.
             Error::WrongPassword => StatusCode::UNPROCESSABLE_ENTITY,
             // A converter without its API key or endpoint is the server's configuration, not the
