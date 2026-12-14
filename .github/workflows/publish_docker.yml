@@ -1,7 +1,8 @@
 name: Publish Docker image
 
 # Builds natively on an amd64 and an arm64 runner (no QEMU: compiling Rust under emulation
-# takes very long), pushes each image by digest, then merges both into one multi-arch tag.
+# takes very long), pushes each image by digest and tests it, then merges both into one multi-arch
+# tag. `-docling` is the variant with the docling converter: the same tags with this suffix.
 
 on:
   release:
@@ -16,12 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: linux/amd64
-            runner: ubuntu-24.04
-          - platform: linux/arm64
-            runner: ubuntu-24.04-arm
-    runs-on: ${{ matrix.runner }}
+        variant: ["", "-docling"]
+        platform: [linux/amd64, linux/arm64]
+    runs-on: ${{ matrix.platform == 'linux/arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     permissions:
       contents: read
       packages: write
@@ -32,7 +30,8 @@ jobs:
       - name: Prepare
         env:
           PLATFORM: ${{ matrix.platform }}
-        run: echo "PLATFORM_PAIR=${PLATFORM//\//-}" >> "$GITHUB_ENV"
+          VARIANT: ${{ matrix.variant }}
+        run: echo "BUILD=${PLATFORM//\//-}${VARIANT}" >> "$GITHUB_ENV"
 
       - name: Extract metadata (labels)
         id: meta
@@ -55,11 +54,17 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          target: server${{ matrix.variant }}
+          build-args: FEATURES=${{ matrix.variant == '-docling' && 'docling' || '' }}
           platforms: ${{ matrix.platform }}
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=${{ env.PLATFORM_PAIR }}
-          cache-to: type=gha,scope=${{ env.PLATFORM_PAIR }},mode=max
+          cache-from: type=gha,scope=${{ env.BUILD }}
+          cache-to: type=gha,scope=${{ env.BUILD }},mode=max
+
+      # Before it has a tag: nobody gets an image that does not work.
+      - name: Test the image
+        run: .github/test_docker.sh "${{ env.IMAGE }}@${{ steps.build.outputs.digest }}" "${{ matrix.variant }}"
 
       - name: Export digest
         env:
@@ -71,13 +76,17 @@ jobs:
       - name: Upload digest
         uses: actions/upload-artifact@v7
         with:
-          name: digests-${{ env.PLATFORM_PAIR }}
+          name: digests${{ matrix.variant }}_${{ env.BUILD }}
           path: ${{ runner.temp }}/digests/*
           if-no-files-found: error
           retention-days: 1
 
   merge:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: ["", "-docling"]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -87,7 +96,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: ${{ runner.temp }}/digests
-          pattern: digests-*
+          pattern: digests${{ matrix.variant }}_*
           merge-multiple: true
 
       - name: Set up Docker Buildx
@@ -105,7 +114,11 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
-          # `latest` only for releases: a manual run on a branch must not overwrite it.
+          # `latest` only for releases: a manual run on a branch must not overwrite it. The action's
+          # own `latest` is off, as it has no suffix.
+          flavor: |
+            latest=false
+            suffix=${{ matrix.variant }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}

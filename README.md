@@ -202,7 +202,7 @@ Security defaults:
 - Binding on a non-loopback host (`0.0.0.0`, etc.) requires `DOCLER_API_TOKEN` (`Authorization: Bearer <token>`, verified in constant time before parsing request bodies).
 - Clients cannot set `base_url` or `endpoint` in `/v1/convert` converter configs (`400 Bad Request`).
 - Clients may only use the converters in `DOCLER_API_CONVERTERS` (comma-separated config types,
-  `*` for all; checked inside `hybrid` and `router` too, `403` otherwise). The default is
+  `*` for all, `default` for the default ones; checked inside `hybrid` and `router` too, `403` otherwise). The default is
   `unpdf,pdf_oxide,pdf_layout,undoc,html,text,calamine,csv,hybrid,router`: remote converters run on the server's API keys, and `docling` needs
   gigabytes of memory, so they are opt-in. `GET /v1/converters` reports an `allowed` flag per converter.
 - At most `DOCLER_API_MAX_CONCURRENT` conversions run at once (default: number of CPUs); further
@@ -218,7 +218,12 @@ docker run -p 8000:8000 -e DOCLER_API_TOKEN=change-me ghcr.io/phil65/docler-rs/d
 ```
 
 Allow a paid backend by passing its key and adding it to the list, e.g.
-`-e MISTRAL_API_KEY=... -e DOCLER_API_CONVERTERS=unpdf,undoc,html,text,hybrid,mistral`.
+`-e MISTRAL_API_KEY=... -e DOCLER_API_CONVERTERS=default,mistral`.
+
+For OCR on the server itself, each tag is also there with `-docling`, such as `latest-docling`. This image has
+the [`docling` converter](https://phil65.github.io/docler-rs/converters/#local-ocr-with-docling), its models, and allows it by default. It is about 550 MB
+larger, and scans take up to 3 GB of memory.
+
 The [Dockerfile](https://github.com/phil65/docler-rs/blob/main/Dockerfile), [compose.yml](https://github.com/phil65/docler-rs/blob/main/compose.yml) (reads `.env`) and
 [publish workflow](https://github.com/phil65/docler-rs/blob/main/.github/workflows/publish_docker.yml) are in the repo.
 

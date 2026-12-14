@@ -135,7 +135,7 @@ mock tests.
 - [x] The command is `docler-rs` everywhere; `docler` is the Python docler's.
 - [x] In the Python wheels, with ONNX Runtime from the extra `docling`; `docler-rs models download`.
 - [x] Python `Converter.convert_many` / `convert_dir`.
-- [ ] A Docker image with the models, if a server should do OCR itself.
+- [x] A Docker image with the models (`-docling` tags), for OCR on a server.
 
 ## Later (v0.2+)
 

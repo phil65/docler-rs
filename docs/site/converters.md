@@ -51,7 +51,7 @@ place, set `DOCLING_RS_MODELS_DIR` for the download and for the conversions. The
 [docling.rs](https://github.com/docling-project/docling.rs), checked against fixed checksums; `MODELS_NOTICE.md` next
 to them has their licenses.
 
-The Docker image does not have the converter.
+With Docker, use the image `docler-api:latest-docling`, which has the models (see [HTTP API & Docker](http.md)).
 
 For a PDF with some scanned pages, let `hybrid` send it only those:
 
@@ -59,5 +59,5 @@ For a PDF with some scanned pages, let `hybrid` send it only those:
 {"type": "hybrid", "text": {"type": "unpdf"}, "ocr": {"type": "docling"}}
 ```
 
-`docler-rs serve` allows it with `DOCLER_API_CONVERTERS=unpdf,undoc,html,text,hybrid,docling`.
+`docler-rs serve` allows it with `DOCLER_API_CONVERTERS=default,docling`.
 `DOCLING_RS_OCR_SESSIONS=2` lowers the memory for scans and takes longer.

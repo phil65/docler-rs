@@ -39,19 +39,22 @@ pub enum ConverterAllowList {
 }
 
 impl ConverterAllowList {
-    /// Parse a comma-separated list; `*` allows everything.
+    /// Parse a comma-separated list; `*` allows everything, `default` stands for
+    /// [`DEFAULT_CONVERTERS`].
     #[must_use]
     pub fn parse(raw: &str) -> Self {
-        let tags: BTreeSet<String> = raw
+        let mut tags: BTreeSet<String> = raw
             .split(',')
             .map(|t| t.trim().to_ascii_lowercase().replace('-', "_"))
             .filter(|t| !t.is_empty())
             .collect();
         if tags.contains("*") {
-            Self::All
-        } else {
-            Self::Only(tags)
+            return Self::All;
         }
+        if tags.remove("default") {
+            tags.extend(DEFAULT_CONVERTERS.iter().map(|&t| t.to_owned()));
+        }
+        Self::Only(tags)
     }
 
     /// Whether clients may use the converter with this tag.
@@ -246,6 +249,11 @@ mod tests {
         assert!(custom.allows("mistral"));
         assert!(!custom.allows("azure"));
         assert_eq!(custom.to_string(), "docling_serve,mistral,unpdf");
+
+        let more = ConverterAllowList::parse("default,mistral");
+        assert!(more.allows("unpdf") && more.allows("mistral"));
+        assert!(!more.allows("docling") && !more.allows("default"));
+        assert_eq!(ConverterAllowList::parse("default"), default);
 
         assert_eq!(
             ConverterAllowList::parse("unpdf,*"),
