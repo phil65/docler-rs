@@ -357,12 +357,15 @@ so is the sign of the angle where CTM and text matrix both mirror (Chrome, cairo
 `render_pages` (feature `render`, `page_image.rs`) renders pages, or a region of them given in
 fractions of the page, as PNG. It is not a converter: the caller picks the pages after reading the
 text. `PageImage::missing` names what the renderer could not paint. There is no HTTP endpoint.
+Each page has a time limit (30 s by default): unpdf 0.57 blends every transparent group over the
+whole page, so plots with hundreds of them take 5 to 20 s instead of well under one
+([unpdf#46](https://github.com/iyulab/unpdf/issues/46), reported with a fix).
 
 Renderers compared with Poppler on 65 pages (none crashed):
 
 | Renderer | Crates added | Result |
 |---|---|---|
-| `unpdf` (`raster`) | 21 | every page right, 13 ms per page (median), reports what it left out |
+| `unpdf` (`raster`) | 21 | every page right, 13 ms per page (median; seconds with many transparent groups), reports what it left out |
 | `hayro` | 34 | fine |
 | `pdf_oxide` | 46 | one page garbled, one blank |
 

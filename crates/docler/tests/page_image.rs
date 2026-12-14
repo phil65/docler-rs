@@ -2,6 +2,7 @@
 #![cfg(feature = "render")]
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use docler::{Error, PageImage, PageImageOptions, PageSelection, Region, render_pages};
 
@@ -130,4 +131,19 @@ fn encrypted_pdfs_need_their_password() {
     }
     let images = render_pages(&data, &page, Some("secret"), &options).unwrap();
     assert_eq!(images.len(), 1);
+}
+
+#[test]
+fn a_page_that_takes_too_long_is_an_error() {
+    let options = PageImageOptions {
+        timeout: Duration::ZERO,
+        ..PageImageOptions::default()
+    };
+    let pages = PageSelection::parse("2-3").unwrap();
+    let error = render_pages(&read("corpus/layout.pdf"), &pages, None, &options).unwrap_err();
+    assert!(
+        matches!(error, Error::RenderTimeout { page: 2, .. }),
+        "{error}"
+    );
+    assert_eq!(error.to_string(), "rendering page 2 took longer than 0ns");
 }

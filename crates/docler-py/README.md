@@ -179,7 +179,7 @@ All docler-specific exceptions inherit from `DoclerError(Exception)`:
 | `WrongPasswordError` | Encrypted PDF with missing or wrong password |
 | `BackendError` | Local or remote backend failure |
 | `HttpError` | Remote HTTP failure; exposes `.status: int \| None` and `.retryable: bool` |
-| `ConversionTimeoutError` | Conversion exceeded timeout |
+| `ConversionTimeoutError` | Conversion, or rendering a page, exceeded its timeout |
 | `ContractError` | Backend violated the docler pipeline contract |
 
 Filesystem I/O errors raise Python's standard `OSError` (e.g. `FileNotFoundError`).

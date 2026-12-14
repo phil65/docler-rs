@@ -23,7 +23,7 @@ CPython 3.14 or newer. The package also has the [command line](cli.md).
 | `mime_type`, `filename` | what `bytes` are, when the content does not show it |
 
 `render_pages` takes `region` (`left, top, right, bottom` as fractions of the page), `dpi` (default 150),
-`max_size` (pixels of the longer side) and `password`. `converters()` lists the converters, and
+`max_size` (pixels of the longer side), `timeout` (seconds for each page, default 30) and `password`. `converters()` lists the converters, and
 `config_schema()` is the JSON Schema of their configuration.
 
 The result is described in [Pages and images](pages.md).

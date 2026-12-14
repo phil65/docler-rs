@@ -116,7 +116,9 @@ pub fn docler_err_to_py(py: Python<'_>, err: docler::Error) -> PyErr {
             let _ = val.setattr("retryable", retryable);
             py_err
         }
-        docler::Error::Timeout { .. } => ConversionTimeoutError::new_err(err.to_string()),
+        docler::Error::Timeout { .. } | docler::Error::RenderTimeout { .. } => {
+            ConversionTimeoutError::new_err(err.to_string())
+        }
         docler::Error::Contract { .. } => ContractError::new_err(err.to_string()),
         docler::Error::Io(io_err) => PyErr::from(io_err),
         other => DoclerError::new_err(other.to_string()),

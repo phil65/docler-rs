@@ -151,6 +151,7 @@ async def render_pages(
     region: tuple[float, float, float, float] | None = None,
     dpi: float = 150,
     max_size: int | None = None,
+    timeout: float = 30,
     password: str | None = None,
 ) -> list[PageImage]: ...
 

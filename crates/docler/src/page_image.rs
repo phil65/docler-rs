@@ -1,6 +1,9 @@
 //! PDF pages, or regions of them, as images: for what Markdown and text can't carry, like
 //! ticked boxes, diagrams and scans.
 
+use std::ops::ControlFlow;
+use std::time::{Duration, Instant};
+
 use bytes::Bytes;
 use unpdf::parser::raster::{PageRegion, RasterGaps, RasterOptions, RasteredPage};
 use unpdf::{ParseOptions, PdfParser};
@@ -54,6 +57,9 @@ pub struct PageImageOptions {
     pub dpi: f32,
     /// Most pixels of the longer side: the resolution is lowered where it needs to be.
     pub max_size: Option<u32>,
+    /// Longest time for each page: some take seconds, broken or hostile ones far longer. A page
+    /// that needs more is an [`Error::RenderTimeout`].
+    pub timeout: Duration,
 }
 
 impl Default for PageImageOptions {
@@ -62,6 +68,7 @@ impl Default for PageImageOptions {
             region: Region::PAGE,
             dpi: 150.0,
             max_size: None,
+            timeout: Duration::from_secs(30),
         }
     }
 }
@@ -87,7 +94,8 @@ impl PageImage {
 
 /// Render the `pages` of a PDF as images.
 ///
-/// Blocks while it works (some 10 ms per page): call it in `spawn_blocking` from async code.
+/// Blocks while it works (some 10 ms for most pages, seconds for those with hundreds of
+/// transparent shapes): call it in `spawn_blocking` from async code.
 pub fn render_pages(
     data: &[u8],
     pages: &PageSelection,
@@ -130,9 +138,24 @@ fn render_page(parser: &PdfParser, page: u32, options: &PageImageOptions) -> Res
         dpi: options.dpi * shrink,
         region: PageRegion::Crop,
     };
+    let start = Instant::now();
+    // Called before each step of the painting
+    let mut budget = |_| {
+        if start.elapsed() > options.timeout {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    };
     let rendered = parser
-        .render_page(page, &raster_options)
-        .map_err(map_error)?;
+        .render_page_with(page, &raster_options, &mut budget)
+        .map_err(|err| match err {
+            unpdf::Error::RasterStopped => Error::RenderTimeout {
+                page,
+                after: options.timeout,
+            },
+            other => map_error(other),
+        })?;
     let missing = missing(&rendered.gaps);
     let image = crop(rendered, region, options.max_size.unwrap_or(u32::MAX));
     Ok(PageImage {

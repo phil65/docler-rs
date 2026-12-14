@@ -51,6 +51,9 @@ pub enum Error {
     #[error("converter `{converter}` timed out after {after:?}")]
     Timeout { converter: String, after: Duration },
 
+    #[error("rendering page {page} took longer than {after:?}")]
+    RenderTimeout { page: u32, after: Duration },
+
     #[error("pipeline contract violation in `{converter}`: {message}")]
     Contract { converter: String, message: String },
 

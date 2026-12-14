@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use docler::{
@@ -75,6 +76,9 @@ struct RenderArgs {
     /// Most pixels of the longer side.
     #[arg(long)]
     max_size: Option<u32>,
+    /// Most seconds for each page.
+    #[arg(long, default_value_t = 30)]
+    timeout: u64,
     /// PDF password.
     #[arg(long)]
     password: Option<String>,
@@ -363,6 +367,7 @@ fn run_render(args: &RenderArgs) -> Result<(), String> {
         region: args.region.unwrap_or(Region::PAGE),
         dpi: args.dpi,
         max_size: args.max_size,
+        timeout: Duration::from_secs(args.timeout),
     };
     let images = render_pages(&data, &pages, args.password.as_deref(), &options)
         .map_err(|e| format!("{name}: {e}"))?;

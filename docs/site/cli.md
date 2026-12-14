@@ -32,6 +32,7 @@ cargo install --git https://github.com/phil65/docler-rs docler-cli
 | `--region` | `left,top,right,bottom` as fractions of the page; `0,0.5,1,1` is the lower half |
 | `--dpi` | default 150 |
 | `--max-size` | most pixels of the longer side |
+| `--timeout` | most seconds for each page, default 30 |
 | `--password` | of an encrypted PDF |
 | `-o`, `--output-dir DIR` | default: the current folder; the files are named `<file>-p<page>.png` |
 

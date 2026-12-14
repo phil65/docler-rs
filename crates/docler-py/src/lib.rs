@@ -5,6 +5,7 @@ mod model;
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::Bytes;
 use docler::{
@@ -273,7 +274,8 @@ fn pdf_info<'py>(
 
 /// Render pages of a PDF, or a region of them, as PNG images off the event loop.
 #[pyfunction]
-#[pyo3(signature = (source, pages, *, region = None, dpi = 150.0, max_size = None, password = None))]
+#[pyo3(signature = (source, pages, *, region = None, dpi = 150.0, max_size = None, timeout = 30.0, password = None))]
+#[allow(clippy::too_many_arguments)]
 fn render_pages<'py>(
     py: Python<'py>,
     source: &Bound<'py, PyAny>,
@@ -281,6 +283,7 @@ fn render_pages<'py>(
     region: Option<(f32, f32, f32, f32)>,
     dpi: f32,
     max_size: Option<u32>,
+    timeout: f64,
     password: Option<String>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let input = extract_source(source)?;
@@ -295,6 +298,8 @@ fn render_pages<'py>(
         region,
         dpi,
         max_size,
+        timeout: Duration::try_from_secs_f64(timeout)
+            .map_err(|e| PyValueError::new_err(format!("timeout {timeout}: {e}")))?,
     };
     let password = password.map(SecretString::from);
 

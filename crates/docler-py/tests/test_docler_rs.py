@@ -449,6 +449,10 @@ def test_render_pages() -> None:
         assert abs(whole.height - 2 * half.height) <= 1
         with pytest.raises(ValueError, match="region"):
             await docler_rs.render_pages(pdf, "1", region=(0.5, 0, 0.5, 1))
+        with pytest.raises(docler_rs.ConversionTimeoutError, match="page 2"):
+            await docler_rs.render_pages(pdf, "2", timeout=0)
+        with pytest.raises(ValueError, match="timeout -1"):
+            await docler_rs.render_pages(pdf, "2", timeout=-1)
         with pytest.raises(docler_rs.InvalidPageSelectionError):
             await docler_rs.render_pages(pdf, "99")
         with pytest.raises(docler_rs.WrongPasswordError):

@@ -103,6 +103,7 @@ async def render_pages(
     region: tuple[float, float, float, float] | None = None,
     dpi: float = 150,
     max_size: int | None = None,
+    timeout: float = 30,
     password: str | None = None,
 ) -> list[PageImage]:
     """Render pages of a PDF as PNG images: for forms, diagrams and scans.
@@ -114,10 +115,17 @@ async def render_pages(
             from the top left: ``(0, 0.5, 1, 1)`` is the lower half
         dpi: Resolution (10 to 1200)
         max_size: Most pixels of the longer side; lowers the resolution where needed
+        timeout: Most seconds for each page; ``ConversionTimeoutError`` beyond that
         password: PDF password
     """
     return await _native_render_pages(
-        source, pages, region=region, dpi=dpi, max_size=max_size, password=password
+        source,
+        pages,
+        region=region,
+        dpi=dpi,
+        max_size=max_size,
+        timeout=timeout,
+        password=password,
     )
 
 
