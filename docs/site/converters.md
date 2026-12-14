@@ -29,8 +29,8 @@ The `docling` converter needs ONNX Runtime and its models (about 480 MB), which 
     docler-rs models download
     ```
 
-    The extra installs `onnxruntime`, which has no packages for CPython 3.15 and for Macs with Intel
-    processors yet.
+    The extra installs `onnxruntime`, which has no packages yet for CPython 3.15, for Macs with Intel
+    processors, and for free-threaded Python on macOS and Windows.
 
 === "Rust"
 
