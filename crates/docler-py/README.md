@@ -61,8 +61,8 @@ asyncio.run(main())
 
 ## Command Line
 
-The package includes the `docler` command line (the same one as the Rust binary, without
-`serve`), as `docler-rs` and `docler`, or `python -m docler_rs`. With `uv`, nothing needs
+The package includes the `docler-rs` command line (the same one as the Rust binary, without
+`serve`), also as `python -m docler_rs`. With `uv`, nothing needs
 installing first:
 
 ```bash
@@ -80,7 +80,7 @@ Exit codes: 0 on success, 1 when a command fails, 2 for usage errors.
 ## Converter Configurations
 
 `Converter(config)` and `convert(source, converter)` accept a typed config model from
-`docler_rs.config`, a Python `dict`, or a JSON string matching the `docler` CLI and HTTP API
+`docler_rs.config`, a Python `dict`, or a JSON string matching the `docler-rs` CLI and HTTP API
 `ConverterConfig` schema (inspectable at runtime via `docler_rs.config_schema()`). Unknown fields
 are rejected with `ConfigError`.
 

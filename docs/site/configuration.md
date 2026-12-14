@@ -1,8 +1,8 @@
 # Configuration
 
 A configuration is a JSON object with a `type`. It is the same in a file for the command line
-(`docler convert scan.pdf -c mistral.json`), in the `converter` field of the [HTTP API](http.md), and as a
-dict in [Python](python.md). Unknown fields are an error. `docler schema` prints the JSON Schema.
+(`docler-rs convert scan.pdf -c mistral.json`), in the `converter` field of the [HTTP API](http.md), and as a
+dict in [Python](python.md). Unknown fields are an error. `docler-rs schema` prints the JSON Schema.
 
 ## One configuration for all files
 
@@ -54,6 +54,8 @@ another `base_url`: give `api_key` with it. On the HTTP server, clients cannot s
 | Type | Option | Default | |
 |---|---|---|---|
 | `csv` | `delimiter` | detected | `comma`, `semicolon`, `tab`, `pipe` |
+| `docling` | `do_ocr`, `do_table_structure` | `true` | |
+| | `force_ocr` | `false` | OCR on every PDF page, even with a text layer |
 | `mistral` | `model` | `mistral-ocr-latest` | |
 | | `image_min_size` | | smallest image to extract, in pixels |
 | `datalab` | `use_llm` | `false` | more accurate, at twice the price |

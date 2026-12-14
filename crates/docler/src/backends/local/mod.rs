@@ -2,7 +2,9 @@
 pub mod calamine;
 #[cfg(feature = "csv")]
 pub mod csv;
-#[cfg(any(feature = "html", feature = "text"))]
+#[cfg(feature = "docling")]
+pub mod docling;
+#[cfg(any(feature = "html", feature = "text", feature = "docling"))]
 mod embedded_images;
 #[cfg(feature = "html")]
 pub mod html;
@@ -31,6 +33,8 @@ pub mod unpdf;
 pub use calamine::Calamine;
 #[cfg(feature = "csv")]
 pub use csv::{Csv, CsvDelimiter};
+#[cfg(feature = "docling")]
+pub use docling::Docling;
 #[cfg(feature = "html")]
 pub use html::Html;
 #[cfg(feature = "pdf-inspector")]

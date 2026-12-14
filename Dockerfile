@@ -14,8 +14,8 @@ COPY crates ./crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,target=/build/target,sharing=locked \
-    cargo build --release --locked --bin docler \
-    && cp target/release/docler /usr/local/bin/docler
+    cargo build --release --locked --bin docler-rs \
+    && cp target/release/docler-rs /usr/local/bin/docler-rs
 
 FROM debian:trixie-slim AS runtime
 
@@ -24,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 10001 docler
 
-COPY --from=builder /usr/local/bin/docler /usr/local/bin/docler
+COPY --from=builder /usr/local/bin/docler-rs /usr/local/bin/docler-rs
 
 USER docler
 WORKDIR /home/docler
@@ -34,5 +34,5 @@ ENV RUST_LOG="info"
 
 EXPOSE 8000
 
-# `exec` makes docler PID 1; it handles SIGTERM itself (graceful shutdown on `docker stop`).
-CMD ["sh", "-c", "exec docler serve --host 0.0.0.0 --port ${PORT}"]
+# `exec` makes docler-rs PID 1; it handles SIGTERM itself (graceful shutdown on `docker stop`).
+CMD ["sh", "-c", "exec docler-rs serve --host 0.0.0.0 --port ${PORT}"]

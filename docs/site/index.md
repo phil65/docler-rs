@@ -2,7 +2,7 @@
 
 Converts PDF, Office documents, spreadsheets, CSV, HTML, text and images to Markdown, with the pages,
 slides and sheets of the source as separate pieces. Files that contain text are converted on your machine, scans by
-an OCR service of your choice. Written in Rust; there is a Python package, a command line tool and an HTTP
+an OCR service of your choice or, opt-in, by [docling](converters.md#local-ocr-with-docling). Written in Rust; there is a Python package, a command line tool and an HTTP
 server.
 
 === "Python"
@@ -18,7 +18,7 @@ server.
     ```
 
     This runs the Python package without installing it. `pip install docler-rs` (or `uv tool install`) puts
-    the commands `docler-rs` and `docler` on your `PATH`.
+    the command `docler-rs` on your `PATH`.
 
 === "HTTP API"
 

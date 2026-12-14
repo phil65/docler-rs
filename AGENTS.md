@@ -16,9 +16,9 @@ edit the text there. Preview with `uvx zensical serve`. Links between README sec
 
 - `crates/docler/` — library crate (`model`, `error`, `converter`, `pipeline`, `pdf`, `markdown`,
   `route`, `blocking`, plus feature-gated `backends/{local,remote}`, `hybrid`, `config`).
-- `crates/docler-cli/` — the `docler` CLI: a library (`main_from_args`) and a thin binary;
+- `crates/docler-cli/` — the `docler-rs` CLI: a library (`main_from_args`) and a thin binary;
   `serve` is a default feature. The Python package runs the same CLI (`docler_rs._cli`,
-  console scripts `docler-rs` / `docler`) without `serve`.
+  console script `docler-rs`) without `serve`. Not named `docler`: that is the Python docler's command.
 - `tests/fixtures/` — sample PDFs, Office files, and recorded HTTP responses.
 - `tests/corpus/` — conversion-quality corpus: documents plus expected Markdown/JSON per
   converter (`crates/docler/tests/corpus.rs`; `DOCLER_BLESS=1` rewrites them, see its README).
@@ -48,6 +48,16 @@ cd crates/docler-py && uv sync && uv run pytest -q
 uv sync --reinstall-package docler-rs   # after Rust changes: `uv sync` alone keeps the stale build
 ```
 
+## The `docling` feature
+
+Opt-in (ONNX Runtime, separate models), so a plain `--workspace` build and test leaves it out:
+
+```bash
+mbx clippy -p docler --features all,docling --all-targets -- -D warnings
+mbx test -p docler --features all,docling --test docling                        # without models
+DOCLING_RS_MODELS_DIR=... mbx test -p docler --features all,docling --test docling -- --include-ignored
+```
+
 ## Conventions
 
 - Rust edition 2024, MSRV 1.95.
@@ -67,6 +77,7 @@ Remote document-conversion APIs (rows populated as each backend is implemented):
 |---|---|---|---|---|
 | Azure AI Document Intelligence | https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/prebuilt/layout | REST API `2024-11-30`, `POST /documentintelligence/documentModels/{model}:analyze` (`prebuilt-layout`), poll `Operation-Location`, `GET .../figures/{id}` | `crates/docler/src/backends/remote/azure.rs` | same URL |
 | Datalab Marker API | https://www.datalab.to/app/reference | API v1, `POST /api/v1/marker` (`paginate=true`, 0-based `page_range`) → poll `request_check_url` | `crates/docler/src/backends/remote/datalab.rs` | https://www.datalab.to/openapi.json |
+| docling.rs (crate `docling`) | https://github.com/docling-project/docling.rs | `2.100`, feature `pdf`; model set `models-v1` | `crates/docler/src/backends/local/docling.rs` | https://github.com/docling-project/docling.rs/releases |
 | docling-serve | https://github.com/docling-project/docling-serve/blob/main/docs/usage.md | v1 API, `POST /v1/convert/file` (multipart form fields + `md_page_break_placeholder`) | `crates/docler/src/backends/remote/docling_serve.rs` | https://github.com/docling-project/docling-serve/releases |
 | LlamaParse | https://developers.llamaindex.ai/llamaparse/parse/ | REST API v1, `POST /api/v1/parsing/upload` (0-based `target_pages`) → poll `/job/{id}` → `GET /result/json` + `/result/image/{name}` | `crates/docler/src/backends/remote/llamaparse.rs` | same URL |
 | Mistral OCR | https://docs.mistral.ai/api/endpoint/ocr | `POST /v1/files` + `GET /v1/files/{id}/url` + `POST /v1/ocr` (`mistral-ocr-latest`) + guaranteed `DELETE /v1/files/{id}` | `crates/docler/src/backends/remote/mistral.rs` | same URL |

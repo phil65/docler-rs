@@ -39,6 +39,7 @@ Every backend is gated behind a Cargo feature (`default = ["unpdf", "undoc", "ht
 | `Text` | `text` | Local | `Whole` | Pipeline filter | `data:` URIs | Free |
 | `Calamine` | `calamine` | Local (ods, xlsx, xlsm, xlsb, xls) | `Sheet` | Pipeline filter | Anchored pictures | Free |
 | `Csv` | `csv` | Local (csv, tsv) | `Whole` | Pipeline filter | No | Free |
+| `Docling` | `docling` (opt-in) | Local | `PdfPage` / `Whole` | Yes | Yes | Free |
 | `Mistral` | `mistral` | Remote | `PdfPage` / `Whole` | Yes (0-based) | Yes | \$0.001 |
 | `DataLab` | `datalab` | Remote | `PdfPage` / Office / `Whole` | Yes (0-based) | Yes | \$0.0015 |
 | `LlamaParse` | `llamaparse` | Remote | `PdfPage` / Office / `Whole` | Yes (0-based) | Yes | \$0.0045 |
@@ -58,6 +59,15 @@ and Azure varies by model/region).*
 > (62 questions, three LLMs) answers were right 85 % of the time from its text, 59 % from
 > `Unpdf`'s and 53 % from `PdfOxide`'s Markdown. Not for prose in columns, which stay side by
 > side, nor for what is drawn (ticked boxes, lines): send those pages as images.
+
+> **Note on `Docling`:** [docling.rs](https://github.com/docling-project/docling.rs) recognizes
+> layout, tables (merged headers, empty cells) and scanned text with local models, where the other
+> local converters guess or find nothing. It reads PDF, images, odt, rtf, epub, eml and msg. Bold,
+> italics and links of a PDF are lost. It costs about 65 MB in the binary, 700 MB of models, up to
+> 3 GB of memory and, on 16 cores, 0.5 to 1 second per page with text and 4 per scanned page. So it
+> is in neither `local` nor `all`, and not in the Python wheels: see
+> [Local OCR with docling](https://phil65.github.io/docler-rs/converters/#local-ocr-with-docling).
+> Conversions with models run one at a time.
 
 > **Note on `HybridPdf`:** `pdf-inspector` flags pure image-only and blank/empty-text pages with
 > `needs_ocr = true` and `ocr_reason = None`. Under the default `ocr_reasons = ["scanned"]`, both
@@ -152,25 +162,25 @@ runs it without installing anything (see the [Python page](https://phil65.github
 
 ```bash
 # Inspect MIME type, page count, encryption, and per-page OCR status
-docler info document.pdf
+docler-rs info document.pdf
 
 # Convert with a built-in converter or JSON config file
-docler convert document.pdf -c unpdf --pages 1-3 --markers docler
-docler convert deck.pptx -c undoc --export-dir ./out
-docler convert page.html -c html
-docler convert budget.ods -c calamine --pages 2
-docler convert export.csv -c csv
-docler convert scan.pdf -c config.json --json
+docler-rs convert document.pdf -c unpdf --pages 1-3 --markers docler
+docler-rs convert deck.pptx -c undoc --export-dir ./out
+docler-rs convert page.html -c html
+docler-rs convert budget.ods -c calamine --pages 2
+docler-rs convert export.csv -c csv
+docler-rs convert scan.pdf -c config.json --json
 
 # Render pages, or a region of them, as PNG images (forms, diagrams, scans)
-docler render form.pdf --pages 2 --region 0,0.5,1,1 -o ./out
+docler-rs render form.pdf --pages 2 --region 0,0.5,1,1 -o ./out
 
 # List compiled-in converters and print ConverterConfig JSON Schema
-docler converters
-docler schema
+docler-rs converters
+docler-rs schema
 
 # Run the HTTP API server (set DOCLER_API_TOKEN when binding non-loopback)
-docler serve --host 127.0.0.1 --port 8000
+docler-rs serve --host 127.0.0.1 --port 8000
 ```
 
 <!-- --8<-- [end:cli] -->
@@ -179,7 +189,7 @@ docler serve --host 127.0.0.1 --port 8000
 
 <!-- --8<-- [start:http] -->
 
-`docler serve` (implemented in `crates/docler-server`) exposes:
+`docler-rs serve` (implemented in `crates/docler-server`) exposes:
 
 - `GET /health`, `GET /ready` (open)
 - `POST /v1/convert` (`multipart/form-data`: `file`, `converter` JSON, optional `pages`, `pdf_password`, `languages`, `images=inline|none`, `markers=docler|comment|none`)
@@ -193,8 +203,8 @@ Security defaults:
 - Clients cannot set `base_url` or `endpoint` in `/v1/convert` converter configs (`400 Bad Request`).
 - Clients may only use the converters in `DOCLER_API_CONVERTERS` (comma-separated config types,
   `*` for all; checked inside `hybrid` and `router` too, `403` otherwise). The default is
-  `unpdf,pdf_oxide,pdf_layout,undoc,html,text,calamine,csv,hybrid,router`: remote converters run on the server's API keys, so they
-  are opt-in. `GET /v1/converters` reports an `allowed` flag per converter.
+  `unpdf,pdf_oxide,pdf_layout,undoc,html,text,calamine,csv,hybrid,router`: remote converters run on the server's API keys, and `docling` needs
+  gigabytes of memory, so they are opt-in. `GET /v1/converters` reports an `allowed` flag per converter.
 - At most `DOCLER_API_MAX_CONCURRENT` conversions run at once (default: number of CPUs); further
   requests wait. Waiting, upload and conversion share `DOCLER_API_TIMEOUT_SECS` (default `600`,
   `504` afterwards).
@@ -225,6 +235,7 @@ The [Dockerfile](https://github.com/phil65/docler-rs/blob/main/Dockerfile), [com
 | `DataLab` | `DATALAB_API_KEY` |
 | `Upstage` | `UPSTAGE_API_KEY` |
 | `LlamaParse` | `LLAMAPARSE_API_KEY` |
+| `Docling` | `DOCLING_RS_MODELS_DIR`: the folder with the models (default: `.models` in the working directory or next to the binary) |
 | `DoclingServe` | `DOCLING_SERVE_ENDPOINT` (optional in live tests; defaults to `http://localhost:5001`) |
 
 <!-- --8<-- [end:env] -->

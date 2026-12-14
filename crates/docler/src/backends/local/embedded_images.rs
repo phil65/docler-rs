@@ -22,6 +22,7 @@ use crate::model::Image;
 
 /// Markdown whose image references all satisfy the pipeline contract, plus the images it
 /// extracted from `data:` URIs.
+#[cfg(any(feature = "html", feature = "text", test))]
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Localized {
     pub markdown: String,
@@ -39,20 +40,27 @@ struct ImageRef {
 
 /// Rewrite the image references of `markdown` (see the module docs). Extracted images belong to
 /// `page` and are numbered `img-0`, `img-1`, ... in document order.
+#[cfg(any(feature = "html", feature = "text", test))]
 pub(crate) fn localize_images(markdown: &str, page: u32, extract: bool) -> Localized {
-    let refs = find_image_refs(markdown);
-    if refs.is_empty() {
-        return Localized {
-            markdown: markdown.to_owned(),
-            images: Vec::new(),
-        };
-    }
-
-    let mut out = String::with_capacity(markdown.len());
     let mut images = Vec::new();
+    Localized {
+        markdown: localize_images_into(markdown, page, extract, &mut images),
+        images,
+    }
+}
+
+/// [`localize_images`] for one page of several: the extracted images are added to `images`, and
+/// numbered after the ones it has.
+pub(crate) fn localize_images_into(
+    markdown: &str,
+    page: u32,
+    extract: bool,
+    images: &mut Vec<Image>,
+) -> String {
+    let mut out = String::with_capacity(markdown.len());
     let mut cursor = 0;
-    for image_ref in refs {
-        let Some(replacement) = replacement_for(&image_ref, page, extract, &mut images) else {
+    for image_ref in find_image_refs(markdown) {
+        let Some(replacement) = replacement_for(&image_ref, page, extract, images) else {
             continue;
         };
         out.push_str(&markdown[cursor..image_ref.span.start]);
@@ -60,10 +68,7 @@ pub(crate) fn localize_images(markdown: &str, page: u32, extract: bool) -> Local
         cursor = image_ref.span.end;
     }
     out.push_str(&markdown[cursor..]);
-    Localized {
-        markdown: out,
-        images,
-    }
+    out
 }
 
 /// The text replacing `image_ref`, or `None` to keep it unchanged.

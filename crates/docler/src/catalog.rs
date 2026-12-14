@@ -1,4 +1,4 @@
-//! The compiled-in converters, for listings (`docler converters`, `GET /v1/converters`, the
+//! The compiled-in converters, for listings (`docler-rs converters`, `GET /v1/converters`, the
 //! Python `converters()`).
 
 use std::borrow::Cow;
@@ -69,6 +69,8 @@ pub fn builtin_converters() -> Vec<ConverterInfo> {
     list.push(Box::new(crate::Calamine));
     #[cfg(feature = "csv")]
     list.push(Box::new(crate::Csv::new()));
+    #[cfg(feature = "docling")]
+    list.push(Box::new(crate::Docling::new()));
     #[cfg(any(
         feature = "datalab",
         feature = "upstage",

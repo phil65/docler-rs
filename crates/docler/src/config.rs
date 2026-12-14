@@ -19,7 +19,12 @@ use serde::{Deserialize, Serialize};
 use crate::converter::Converter;
 use crate::error::Result;
 
-#[cfg(any(feature = "upstage", feature = "docling-serve", feature = "llamaparse"))]
+#[cfg(any(
+    feature = "upstage",
+    feature = "docling",
+    feature = "docling-serve",
+    feature = "llamaparse"
+))]
 fn default_true() -> bool {
     true
 }
@@ -102,6 +107,33 @@ pub struct CsvConfig {
     /// CSV.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delimiter: Option<crate::CsvDelimiter>,
+}
+
+/// Configuration for the local [`crate::Docling`] converter.
+#[cfg(feature = "docling")]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DoclingConfig {
+    /// Read text in scanned pages and images (default: `true`).
+    #[serde(default = "default_true")]
+    pub do_ocr: bool,
+    /// Recognize rows, columns and merged cells of tables (default: `true`).
+    #[serde(default = "default_true")]
+    pub do_table_structure: bool,
+    /// Read every PDF page with OCR, even if it has a text layer (default: `false`).
+    #[serde(default)]
+    pub force_ocr: bool,
+}
+
+#[cfg(feature = "docling")]
+impl Default for DoclingConfig {
+    fn default() -> Self {
+        Self {
+            do_ocr: true,
+            do_table_structure: true,
+            force_ocr: false,
+        }
+    }
 }
 
 /// Configuration for the remote [`crate::DataLab`] converter.
@@ -340,6 +372,10 @@ pub enum ConverterConfig {
     /// Local CSV / TSV converter (one Markdown table).
     #[cfg(feature = "csv")]
     Csv(CsvConfig),
+    /// Local converter with layout, table and OCR models, backed by docling.rs (PDF, images, odt,
+    /// rtf, epub, e-mail).
+    #[cfg(feature = "docling")]
+    Docling(DoclingConfig),
     /// Remote DataLab Marker API converter.
     #[cfg(feature = "datalab")]
     Datalab(DataLabConfig),
@@ -413,6 +449,14 @@ impl ConverterConfig {
                 }
                 Ok(Arc::new(conv))
             }
+
+            #[cfg(feature = "docling")]
+            Self::Docling(cfg) => Ok(Arc::new(
+                crate::Docling::new()
+                    .with_ocr(cfg.do_ocr)
+                    .with_table_structure(cfg.do_table_structure)
+                    .with_force_ocr(cfg.force_ocr),
+            )),
 
             #[cfg(feature = "datalab")]
             Self::Datalab(cfg) => {

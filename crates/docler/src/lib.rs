@@ -20,6 +20,8 @@ pub mod route;
 
 #[cfg(feature = "calamine")]
 pub use backends::local::Calamine;
+#[cfg(feature = "docling")]
+pub use backends::local::Docling;
 #[cfg(feature = "html")]
 pub use backends::local::Html;
 #[cfg(feature = "text")]

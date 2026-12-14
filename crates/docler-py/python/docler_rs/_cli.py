@@ -1,4 +1,4 @@
-"""The `docler-rs` / `docler` commands: the `docler` command line, compiled into the package."""
+"""The `docler-rs` command, compiled into the package."""
 
 import signal
 import sys

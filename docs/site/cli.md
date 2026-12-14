@@ -1,7 +1,7 @@
 # Command line
 
-`uvx docler-rs` runs the command line without installing it. `pip install docler-rs` installs it, as
-`docler-rs` and `docler`. The Rust build also has `serve`, the [HTTP server](http.md):
+`uvx docler-rs` runs the command line without installing it. `pip install docler-rs` installs it as
+`docler-rs`. The Rust build also has `serve`, the [HTTP server](http.md):
 
 ```bash
 cargo install --git https://github.com/phil65/docler-rs docler-cli
@@ -11,7 +11,7 @@ cargo install --git https://github.com/phil65/docler-rs docler-cli
 
 ## Options
 
-`docler convert FILE...`
+`docler-rs convert FILE...`
 
 | Option | |
 |---|---|
@@ -24,7 +24,7 @@ cargo install --git https://github.com/phil65/docler-rs docler-cli
 | `--markers` | [page markers](pages.md#markers-in-markdown): `docler` (default), `comment` or `none` |
 | `--json` | the pages, images and metadata as JSON instead of Markdown |
 
-`docler render FILE`
+`docler-rs render FILE`
 
 | Option | |
 |---|---|

@@ -1,5 +1,6 @@
-"""The `docler-rs` / `docler` console scripts and `python -m docler_rs` (the compiled-in CLI)."""
+"""The `docler-rs` console script and `python -m docler_rs` (the compiled-in CLI)."""
 
+from importlib.metadata import distribution
 import os
 from pathlib import Path
 import subprocess
@@ -46,13 +47,13 @@ def test_render_refuses_a_bad_region(region: str) -> None:
     assert "--region" in proc.stderr
 
 
-@pytest.mark.parametrize("name", ["docler-rs", "docler"])
-def test_console_scripts_are_installed(name: str) -> None:
-    script = _script(name)
-    assert script.exists(), f"{script} missing"
-    proc = _run("--version", command=[str(script)])
+def test_console_script_is_installed() -> None:
+    proc = _run("--version", command=[str(_script("docler-rs"))])
     assert proc.returncode == 0, proc.stderr
-    assert docler_rs.__version__ in proc.stdout
+    assert proc.stdout.strip() == f"docler-rs {docler_rs.__version__}"
+    # `docler` is the command of the Python docler, which may be installed next to this one.
+    scripts = {ep.name for ep in distribution("docler-rs").entry_points}
+    assert scripts == {"docler-rs"}
 
 
 def test_convert_pages_to_stdout() -> None:

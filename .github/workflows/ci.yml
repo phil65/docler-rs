@@ -38,6 +38,12 @@ jobs:
       - name: Run workspace test suite
         run: cargo test --workspace
 
+      # Opt-in, so the steps above leave it out. The tests that need the models are ignored.
+      - name: Clippy and tests with docling
+        run: |
+          cargo clippy -p docler -p docler-cli --features docler/all,docler-cli/docling --all-targets -- -D warnings
+          cargo test -p docler --features all,docling --test docling
+
   feature-matrix:
     name: Feature matrix (${{ matrix.features }})
     runs-on: ubuntu-latest
@@ -54,6 +60,7 @@ jobs:
           - "--no-default-features --features text"
           - "--no-default-features --features calamine"
           - "--no-default-features --features csv"
+          - "--no-default-features --features docling"
           - "--no-default-features --features mistral"
           - "--no-default-features --features azure"
           - "--no-default-features --features docling-serve"

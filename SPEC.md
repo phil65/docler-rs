@@ -21,7 +21,7 @@
 4. **No native deployment friction.** Pure-Rust local parsers; thin `reqwest` clients for remote
    services (no vendor SDKs).
 5. **Embeddable.** Usable as a library (e.g. from `agentpool-rs`, which already uses tokio +
-   reqwest 0.13) and through a small `docler` CLI.
+   reqwest 0.13) and through a small `docler-rs` CLI.
 
 ---
 
@@ -44,7 +44,7 @@ docler-rs/
 ├── Cargo.toml              # workspace
 ├── crates/
 │   ├── docler/             # library: model, trait, core pipeline, all backends behind features
-│   └── docler-cli/         # `docler` binary
+│   └── docler-cli/         # `docler-rs` binary
 └── tests/fixtures/         # PDFs, Office files, recorded HTTP responses
 ```
 
@@ -58,12 +58,13 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 |---|---|---|---|
 | `unpdf` | `Unpdf` | local PDF | `unpdf 0.56` (MIT) — `default-features = false` (defaults pull `ai`/`refine`) |
 | `pdf-oxide` | `PdfOxide`, `PdfLayout` | local PDF | `pdf_oxide 0.3.78` (MIT/Apache-2.0) — ~141 crates in its tree, the heaviest local backend |
-| `pdf-inspector` | `OcrClassifier` (not a converter) | per-page "needs OCR" classifier for `HybridPdf` and `docler info` | `pdf-inspector 1.27` (MIT) — default features are empty; never enable `ocr` (pulls ort/pdfium) |
+| `pdf-inspector` | `OcrClassifier` (not a converter) | per-page "needs OCR" classifier for `HybridPdf` and `docler-rs info` | `pdf-inspector 1.27` (MIT) — default features are empty; never enable `ocr` (pulls ort/pdfium) |
 | `undoc` | `Undoc` | local Office: docx/xlsx/pptx/doc/xls/ppt | `undoc 0.30` (MIT) — `default-features = false` + the format features |
 | `html` | `Html` | local HTML / XHTML | `htmd 0.7` (Apache-2.0) + `encoding_rs 0.8` — 27 crates together |
 | `text` | `Text` | local plain text / Markdown (passthrough) | `encoding_rs 0.8` |
 | `calamine` | `Calamine` | local spreadsheets: ods/xlsx/xlsm/xlsb/xls | `calamine 0.39` (MIT) — features `dates`, `picture`; +7 crates over the defaults (shares zip/XML with `undoc`) |
 | `csv` | `Csv` | local CSV / TSV | `csv 1` (MIT/Unlicense) + `encoding_rs` — +3 crates |
+| `docling` | `Docling` | local, with models: PDF, images, odt/rtf/epub/eml/msg. Not in `local` / `all` | `docling 2.100` (MIT) with only `pdf` — ONNX Runtime linked in, +65 MB; models separate |
 | `datalab` | `DataLab` | remote | `reqwest` |
 | `upstage` | `Upstage` | remote | `reqwest` |
 | `docling-serve` | `DoclingServe` | remote (self-hosted `docling-serve` v1) | `reqwest` |
@@ -186,7 +187,7 @@ pub enum Numbering {
 #[async_trait]
 pub trait Converter: Send + Sync {
     fn name(&self) -> Cow<'_, str>;
-    /// MIME types for listings (`docler converters`, `convert_dir` filtering).
+    /// MIME types for listings (`docler-rs converters`, `convert_dir` filtering).
     fn mime_types(&self) -> Vec<Cow<'_, str>>;
     /// `None` = this MIME type is not supported. `Router` answers with the matching route's
     /// capabilities, `HybridPdf` combines its parts (remote/price from the OCR converter).
@@ -274,6 +275,7 @@ decrypts first (step 2).
 | `Unpdf` | PDF | `parse_bytes_with_options` → `Document.pages[i].number` (1-based) and `Page.images`; render each page; selection via `RenderOptions::with_page_list`, password via `ParseOptions::with_password` | yes |
 | `PdfOxide` | PDF | `PdfDocument::from_bytes`, `to_markdown(page_index, &ConversionOptions)` per page (0-based index), `extract_images(page_index)`, `authenticate(password)` | yes |
 | `PdfLayout` | PDF | `pdf_oxide`'s `extract_chars(page_index)`; our own layout (6.2) as one fenced `text` block per page | no |
+| `Docling` | PDF, images, odt, rtf, epub, eml, msg | PDF: one conversion per page (`page_range(n, n)`), because docling joins paragraphs across page breaks and its memory grows with the pages read; the rest is `Whole`. Missing models are `MissingConfig` (docling would go on without OCR / with guessed tables) | yes (embedded export, then `localize_images_into`) |
 | `Undoc` | docx, xlsx, pptx, doc, xls, ppt | walk `undoc::Document.sections` (one per slide/sheet, with `name`) instead of parsing `<!-- slide N: … -->` comments; for docx/doc split at `Block::PageBreak` (`PageUnit::ExplicitBreak`) | yes (`Document.resources`) |
 | `Html` | html, xhtml | none: one `PageUnit::Whole` page. `htmd` with `head`/`script`/`style`/`template`/`noscript` skipped; `<title>` and `<meta name="author">` become metadata | `data:` URIs |
 | `Text` | txt, md | none: one `PageUnit::Whole` page, text passed through | `data:` URIs |
@@ -420,7 +422,7 @@ the crate alone. For comparison: `pdfboss-output` 21, `undoc` 43, `unpdf` (no de
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ConverterConfig {
     Unpdf(UnpdfConfig), PdfOxide(..), PdfLayout(..), Undoc(..), Html(..), Text(..), Calamine(..),
-    Csv { delimiter: Option<CsvDelimiter> },
+    Csv { delimiter: Option<CsvDelimiter> }, Docling(..),
     Datalab(..), Upstage(..), DoclingServe(..), Mistral(..), Azure(..), Llamaparse(..),
     Hybrid { text: Box<ConverterConfig>, ocr: Box<ConverterConfig>, ocr_reasons: Vec<String> },
     Router { routes: Vec<Route> },
@@ -428,7 +430,7 @@ pub enum ConverterConfig {
 impl ConverterConfig { pub fn build(&self) -> Result<Arc<dyn Converter>>; }
 ```
 
-Tags are `unpdf`, `pdf_oxide`, `pdf_layout`, `undoc`, `html`, `text`, `calamine`, `csv`, `datalab`, `upstage`, `docling_serve`, `mistral`,
+Tags are `unpdf`, `pdf_oxide`, `pdf_layout`, `undoc`, `html`, `text`, `calamine`, `csv`, `docling`, `datalab`, `upstage`, `docling_serve`, `mistral`,
 `azure`, `llamaparse`, `hybrid`, `router`. Secrets are `SecretString`, never serialized back.
 `schemars` gives a JSON schema for the CLI and for embedding apps.
 
@@ -458,10 +460,10 @@ pub enum Error {
 ## 9. CLI
 
 ```bash
-docler convert <path>... -c <converter|config.json> [--pages 1-5] [-o out.md | --export-dir DIR]
+docler-rs convert <path>... -c <converter|config.json> [--pages 1-5] [-o out.md | --export-dir DIR]
               [--markers docler|comment|none] [--json]
-docler info <path>          # MIME, page count, encryption, per-page needs_ocr (pdf-inspector)
-docler render <path> --pages 2 [--region l,t,r,b] [--dpi 150] [--max-size N] [-o DIR]   # PNG per page
-docler converters           # compiled-in converters, MIME types, capabilities
-docler schema               # JSON schema of ConverterConfig
+docler-rs info <path>          # MIME, page count, encryption, per-page needs_ocr (pdf-inspector)
+docler-rs render <path> --pages 2 [--region l,t,r,b] [--dpi 150] [--max-size N] [-o DIR]   # PNG per page
+docler-rs converters           # compiled-in converters, MIME types, capabilities
+docler-rs schema               # JSON schema of ConverterConfig
 ```

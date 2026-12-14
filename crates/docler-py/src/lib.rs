@@ -337,9 +337,9 @@ fn config_schema<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
     json_to_py(py, &value)
 }
 
-/// Run the `docler` command line with `argv` (program name first) and return its exit code.
+/// Run the `docler-rs` command line with `argv` (program name first) and return its exit code.
 ///
-/// Used by the `docler-rs` / `docler` console scripts; runs without holding the GIL.
+/// Used by the `docler-rs` console script; runs without holding the GIL.
 #[pyfunction]
 fn cli_main(py: Python<'_>, argv: Vec<String>) -> i32 {
     py.detach(|| docler_cli::main_from_args(argv))

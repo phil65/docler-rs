@@ -13,13 +13,15 @@ name = "docler_cli"
 path = "src/lib.rs"
 
 [[bin]]
-name = "docler"
+name = "docler-rs"
 path = "src/main.rs"
 
 [features]
 default = ["serve"]
-# `docler serve` (the HTTP API server). Left out of the Python package's CLI.
+# `docler-rs serve` (the HTTP API server). Left out of the Python package's CLI.
 serve = ["dep:docler-server", "dep:tracing-subscriber"]
+# The `docling` converter (layout, table and OCR models); about 65 MB, so it is opt-in.
+docling = ["docler/docling"]
 
 [dependencies]
 clap.workspace = true

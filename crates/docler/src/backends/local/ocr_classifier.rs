@@ -17,7 +17,7 @@ pub struct PageClassification {
 ///
 /// Intentionally **not** a [`crate::Converter`]: `pdf-inspector` blanks markdown on every page it
 /// flags for OCR (including clean pages with false-positive `suspected_garbled_text`). Used by
-/// `HybridPdf` and `docler info` to decide which pages need OCR.
+/// `HybridPdf` and `docler-rs info` to decide which pages need OCR.
 #[derive(Debug, Clone, Default)]
 pub struct OcrClassifier;
 

@@ -51,7 +51,7 @@ tested with a mock converter before any real backend exists.
       boundary. Not a converter.
 - [x] `Undoc`: walk `sections`; slides/sheets with names; docx split at `Block::PageBreak` and
       run-level `<w:br w:type="page"/>`.
-- [x] `docler info` + `docler convert` in the CLI (enough to eyeball real output early).
+- [x] `docler-rs info` + `docler-rs convert` in the CLI (enough to eyeball real output early).
 
 **Exit:** `pdf_sample_page_nums.pdf` converted by both PDF backends gives the right page count,
 and each page's content contains its printed page number; `--pages 2-3` yields pages 2 and 3.
@@ -121,16 +121,20 @@ mock tests.
 ## Phase 9: Layout text (v0.6)
 
 - [x] `PdfLayout`: plain text with columns lined up by spaces, also for sideways pages.
-- [x] `render_pages` / `docler render`: a page or a region of it as an image, for forms and
+- [x] `render_pages` / `docler-rs render`: a page or a region of it as an image, for forms and
   diagrams.
 - [ ] Blocks with bounding boxes, only to know which region to render.
 - [ ] Report pdf_oxide's wrong rotation sign
   ([draft](docs/upstream/pdf_oxide-rotation-sign.md)), then drop our workaround.
 
+## Phase 10: Local OCR
+
+- [x] `Docling` (docling.rs), opt-in: layout, tables and OCR with local models; odt, rtf, epub, e-mail.
+- [x] The command is `docler-rs` everywhere; `docler` is the Python docler's.
+- [ ] A Docker image with the models, if a server should do OCR itself.
+
 ## Later (v0.2+)
 
 - `pdfboss-output` as a light text-only PDF backend (21 crates; no images).
-- `anydoc` as a `PageUnit::Whole` backend for odt / rtf / epub (no boundaries available).
 - HTTP/MCP server.
 - Remote input (`opendal`: s3, gs, http).
-- Local OCR (pdf-inspector `ocr` feature or kreuzberg) behind an explicit opt-in feature.

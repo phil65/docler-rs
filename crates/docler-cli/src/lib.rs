@@ -1,5 +1,5 @@
-//! The `docler` command line: shared by the `docler` binary and the Python package's
-//! `docler-rs` / `docler` console scripts ([`main_from_args`]).
+//! The `docler-rs` command line: shared by the Rust binary and the Python package's console
+//! script ([`main_from_args`]).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use docler::{
 };
 
 #[derive(Parser)]
-#[command(name = "docler", version, about = "Document-to-Markdown converter")]
+#[command(name = "docler-rs", version, about = "Document-to-Markdown converter")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -142,6 +142,14 @@ fn resolve_converter(spec: &str) -> Result<Arc<dyn Converter>, String> {
         "text" => Ok(Arc::new(Text)),
         "calamine" => Ok(Arc::new(Calamine)),
         "csv" => Ok(Arc::new(Csv::new())),
+        #[cfg(feature = "docling")]
+        "docling" => Ok(Arc::new(docler::Docling::new())),
+        #[cfg(not(feature = "docling"))]
+        "docling" => Err(
+            "this build has no `docling` converter; install it with `cargo install \
+             --git https://github.com/phil65/docler-rs docler-cli --features docling`"
+                .to_owned(),
+        ),
         "mistral" => Mistral::from_env()
             .map(|c| Arc::new(c) as Arc<dyn Converter>)
             .map_err(|e| e.to_string()),
@@ -159,8 +167,8 @@ fn resolve_converter(spec: &str) -> Result<Arc<dyn Converter>, String> {
             .map(|c| Arc::new(c) as Arc<dyn Converter>)
             .map_err(|e| e.to_string()),
         other => Err(format!(
-            "unknown converter `{other}` (available: unpdf, pdf_oxide, pdf_layout, undoc, html, text, calamine, csv, mistral, azure, \
-             docling_serve, datalab, upstage, llamaparse; or a JSON config file)"
+            "unknown converter `{other}` (available: unpdf, pdf_oxide, pdf_layout, undoc, html, text, calamine, csv, docling, \
+             mistral, azure, docling_serve, datalab, upstage, llamaparse; or a JSON config file)"
         )),
     }
 }

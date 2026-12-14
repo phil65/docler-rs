@@ -22,6 +22,9 @@ html = ["dep:htmd", "dep:encoding_rs"]
 text = ["dep:encoding_rs"]
 calamine = ["dep:calamine"]
 csv = ["dep:csv", "dep:encoding_rs"]
+# Layout, table and OCR models (ONNX Runtime, about 65 MB in the binary; the models are separate).
+# Not part of `local` or `all` for its size.
+docling = ["dep:docling"]
 remote-http = ["dep:reqwest"]
 datalab = ["remote-http"]
 upstage = ["remote-http"]
@@ -42,6 +45,7 @@ bytes.workspace = true
 calamine = { workspace = true, optional = true }
 chrono.workspace = true
 csv = { workspace = true, optional = true }
+docling = { workspace = true, optional = true }
 encoding_rs = { workspace = true, optional = true }
 futures.workspace = true
 htmd = { workspace = true, optional = true }
