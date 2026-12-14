@@ -20,8 +20,6 @@ pub mod route;
 
 #[cfg(feature = "calamine")]
 pub use backends::local::Calamine;
-#[cfg(feature = "docling")]
-pub use backends::local::Docling;
 #[cfg(feature = "html")]
 pub use backends::local::Html;
 #[cfg(feature = "text")]
@@ -32,6 +30,10 @@ pub use backends::local::Undoc;
 pub use backends::local::Unpdf;
 #[cfg(feature = "csv")]
 pub use backends::local::{Csv, CsvDelimiter};
+#[cfg(feature = "docling")]
+pub use backends::local::{
+    DOCLING_MODELS_ENV, Docling, docling_models_dir, download_docling_models,
+};
 #[cfg(feature = "pdf-inspector")]
 pub use backends::local::{OcrClassifier, PageClassification};
 #[cfg(feature = "pdf-oxide")]

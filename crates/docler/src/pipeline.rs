@@ -381,11 +381,6 @@ where
         .buffer_unordered(concurrency)
 }
 
-enum DirWorkItem {
-    Ready { path: PathBuf, mime_type: String },
-    WalkError { path: PathBuf, err: Error },
-}
-
 /// Walk `dir` (respecting `.gitignore` via `ignore`), inspect only file headers/extensions to skip
 /// unsupported MIME types, and lazily read & convert matching files concurrently.
 ///
@@ -397,57 +392,50 @@ pub fn convert_dir<'a>(
     concurrency: usize,
 ) -> impl Stream<Item = (PathBuf, Result<Document>)> + 'a {
     let root = dir.as_ref().to_path_buf();
-    let mut items = Vec::new();
+    let files = async move {
+        tokio::task::spawn_blocking({
+            let root = root.clone();
+            move || files_in(&root)
+        })
+        .await
+        .unwrap_or_else(|err| vec![(root, Err(Error::Io(std::io::Error::other(err))))])
+    };
+    stream::once(files)
+        .flat_map(stream::iter)
+        .filter(move |(_, mime_type)| {
+            let wanted = mime_type
+                .as_ref()
+                .map_or(true, |mime| converter.capabilities(mime).is_some());
+            std::future::ready(wanted)
+        })
+        .map(move |(path, mime_type)| async move {
+            let result = async {
+                let src = Source {
+                    mime_type: mime_type?,
+                    data: Bytes::from(tokio::fs::read(&path).await?),
+                    name: Some(path.display().to_string()),
+                };
+                convert(converter, src, req).await
+            }
+            .await;
+            (path, result)
+        })
+        .buffer_unordered(concurrency.max(1))
+}
 
-    for entry_res in WalkBuilder::new(&root).build() {
-        match entry_res {
-            Ok(entry) => {
-                if !entry.file_type().is_some_and(|ft| ft.is_file()) {
-                    continue;
-                }
+/// The files in `root` and its subfolders with their MIME types. Blocks: it opens each file.
+fn files_in(root: &Path) -> Vec<(PathBuf, Result<String>)> {
+    let mut files = Vec::new();
+    for entry in WalkBuilder::new(root).build() {
+        match entry {
+            Ok(entry) if entry.file_type().is_some_and(|ft| ft.is_file()) => {
                 let path = entry.into_path();
-                match detect_mime_from_path(&path) {
-                    Ok(mime_type) => {
-                        if converter.capabilities(&mime_type).is_some() {
-                            items.push(DirWorkItem::Ready { path, mime_type });
-                        }
-                    }
-                    Err(err) => {
-                        items.push(DirWorkItem::WalkError { path, err });
-                    }
-                }
+                let mime_type = detect_mime_from_path(&path);
+                files.push((path, mime_type));
             }
-            Err(err) => {
-                let path = err
-                    .io_error()
-                    .map(|_| root.clone())
-                    .unwrap_or_else(|| root.clone());
-                items.push(DirWorkItem::WalkError {
-                    path,
-                    err: Error::Io(std::io::Error::other(err)),
-                });
-            }
+            Ok(_) => {}
+            Err(err) => files.push((root.to_owned(), Err(Error::Io(std::io::Error::other(err))))),
         }
     }
-
-    let concurrency = concurrency.max(1);
-    stream::iter(items)
-        .map(move |item| async move {
-            match item {
-                DirWorkItem::WalkError { path, err } => (path, Err(err)),
-                DirWorkItem::Ready { path, mime_type } => match tokio::fs::read(&path).await {
-                    Ok(bytes) => {
-                        let src = Source {
-                            data: Bytes::from(bytes),
-                            mime_type,
-                            name: Some(path.display().to_string()),
-                        };
-                        let res = convert(converter, src, req).await;
-                        (path, res)
-                    }
-                    Err(io_err) => (path, Err(Error::Io(io_err))),
-                },
-            }
-        })
-        .buffer_unordered(concurrency)
+    files
 }

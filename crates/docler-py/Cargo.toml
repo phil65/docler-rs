@@ -15,8 +15,10 @@ crate-type = ["cdylib"]
 
 [dependencies]
 bytes.workspace = true
-docler = { path = "../docler", features = ["all"] }
-docler-cli = { path = "../docler-cli", default-features = false }
+# docling without ONNX Runtime, which comes from the `onnxruntime` package (extra `docling`).
+docler = { path = "../docler", features = ["all", "docling-dynamic"] }
+docler-cli = { path = "../docler-cli", default-features = false, features = ["docling-dynamic"] }
+futures.workspace = true
 pyo3 = { version = "0.30.1", features = ["abi3-py314"] }
 pyo3-async-runtimes = { version = "0.30", features = ["tokio-runtime"] }
 secrecy.workspace = true

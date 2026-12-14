@@ -4,7 +4,8 @@
 pip install docler-rs   # or: uv add docler-rs
 ```
 
-CPython 3.14 or newer. The package also has the [command line](cli.md).
+CPython 3.14 or newer. The package also has the [command line](cli.md). For OCR on your machine, install
+`docler-rs[docling]`, see [Local OCR with docling](converters.md#local-ocr-with-docling).
 
 --8<-- "crates/docler-py/README.md:quickstart"
 
@@ -27,6 +28,13 @@ CPython 3.14 or newer. The package also has the [command line](cli.md).
 `config_schema()` is the JSON Schema of their configuration.
 
 The result is described in [Pages and images](pages.md).
+
+## Many files
+
+--8<-- "crates/docler-py/README.md:batch"
+
+Both take `concurrency` (default 4), `pages`, `languages` and `images`. `convert_dir` leaves out hidden files and,
+in a git repository, ignored ones.
 
 ## Typed configuration
 

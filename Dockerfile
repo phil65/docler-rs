@@ -14,7 +14,7 @@ COPY crates ./crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,target=/build/target,sharing=locked \
-    cargo build --release --locked --bin docler-rs \
+    cargo build --release --locked -p docler-cli \
     && cp target/release/docler-rs /usr/local/bin/docler-rs
 
 FROM debian:trixie-slim AS runtime

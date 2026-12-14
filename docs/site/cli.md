@@ -36,4 +36,7 @@ cargo install --git https://github.com/phil65/docler-rs docler-cli
 | `--password` | of an encrypted PDF |
 | `-o`, `--output-dir DIR` | default: the current folder; the files are named `<file>-p<page>.png` |
 
+`docler-rs models download` gets the models of the [`docling`](converters.md#local-ocr-with-docling) converter;
+`--dir` sets the folder.
+
 The exit code is 0 on success, 1 when a command fails, and 2 for wrong arguments.

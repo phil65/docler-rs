@@ -133,6 +133,8 @@ mock tests.
 
 - [x] `Docling` (docling.rs), opt-in: layout, tables and OCR with local models; odt, rtf, epub, e-mail.
 - [x] The command is `docler-rs` everywhere; `docler` is the Python docler's.
+- [x] In the Python wheels, with ONNX Runtime from the extra `docling`; `docler-rs models download`.
+- [x] Python `Converter.convert_many` / `convert_dir`.
 - [ ] A Docker image with the models, if a server should do OCR itself.
 
 ## Later (v0.2+)

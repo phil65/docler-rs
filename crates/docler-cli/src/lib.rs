@@ -114,6 +114,12 @@ enum Command {
     Converters,
     /// Print the JSON Schema for `ConverterConfig`.
     Schema,
+    /// Manage the models of the `docling` converter.
+    #[cfg(feature = "docling")]
+    Models {
+        #[command(subcommand)]
+        command: ModelsCommand,
+    },
     /// Run the HTTP API server (`/v1/convert`, `/v1/pdf/metadata`, `/v1/converters`, `/v1/schema`).
     #[cfg(feature = "serve")]
     Serve {
@@ -124,6 +130,28 @@ enum Command {
         #[arg(long, default_value_t = 8000)]
         port: u16,
     },
+}
+
+#[cfg(feature = "docling")]
+#[derive(Subcommand)]
+enum ModelsCommand {
+    /// Download the models (about 480 MB). Files that are there already are kept.
+    Download {
+        /// Folder for the models [default: `DOCLING_RS_MODELS_DIR`, else the user's cache].
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+}
+
+/// Let docling.rs find the models in [`docler::docling_models_dir`].
+///
+/// # Safety
+///
+/// Sets an environment variable: no other thread may be running.
+#[cfg(feature = "docling")]
+pub unsafe fn set_models_dir() {
+    // SAFETY: passed on to the caller.
+    unsafe { std::env::set_var(docler::DOCLING_MODELS_ENV, docler::docling_models_dir()) };
 }
 
 fn resolve_converter(spec: &str) -> Result<Arc<dyn Converter>, String> {
@@ -222,6 +250,10 @@ async fn run(cli: Cli) -> Result<(), String> {
             Ok(())
         }
         Command::Schema => run_schema(),
+        #[cfg(feature = "docling")]
+        Command::Models {
+            command: ModelsCommand::Download { dir },
+        } => run_models_download(dir).await,
         #[cfg(feature = "serve")]
         Command::Serve { host, port } => {
             tracing_subscriber::fmt()
@@ -381,6 +413,23 @@ fn run_render(args: &RenderArgs) -> Result<(), String> {
             let missing = image.missing.join(", ");
             eprintln!("Warning: page {}: could not paint {missing}", image.page);
         }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "docling")]
+async fn run_models_download(dir: Option<PathBuf>) -> Result<(), String> {
+    let default = docler::docling_models_dir();
+    let dir = dir.unwrap_or_else(|| default.clone());
+    eprintln!("Models in {}", dir.display());
+    docler::download_docling_models(&dir, |file| eprintln!("  downloading {file}"))
+        .await
+        .map_err(|e| e.to_string())?;
+    if dir == default {
+        eprintln!("Ready: the docling converter finds them there.");
+    } else {
+        let env = docler::DOCLING_MODELS_ENV;
+        eprintln!("Ready: set {env} to this folder.");
     }
     Ok(())
 }

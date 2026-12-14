@@ -22,6 +22,7 @@ default = ["serve"]
 serve = ["dep:docler-server", "dep:tracing-subscriber"]
 # The `docling` converter (layout, table and OCR models); about 65 MB, so it is opt-in.
 docling = ["docler/docling"]
+docling-dynamic = ["docling", "docler/docling-dynamic"]
 
 [dependencies]
 clap.workspace = true

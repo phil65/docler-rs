@@ -1,5 +1,5 @@
-//! The `docling` converter. The tests with models are `#[ignore]`d: they need about 700 MB of
-//! them in `DOCLING_RS_MODELS_DIR` (see the README).
+//! The `docling` converter. The tests with models are `#[ignore]`d: they need the ones of
+//! `docler-rs models download`, with their folder in `DOCLING_RS_MODELS_DIR`.
 #![cfg(feature = "docling")]
 
 use std::path::PathBuf;

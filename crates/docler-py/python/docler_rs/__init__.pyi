@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator, Iterable
 import os
+from pathlib import Path
 from typing import Any, Literal, TypedDict
 
 from . import config as config
@@ -124,6 +126,24 @@ class Converter:
         mime_type: str | None = None,
         filename: str | None = None,
     ) -> Document: ...
+    def convert_many(
+        self,
+        sources: Iterable[SourceInput],
+        *,
+        concurrency: int = 4,
+        pages: str | None = None,
+        languages: list[str] | None = None,
+        images: bool = True,
+    ) -> AsyncGenerator[tuple[int, Document | Exception]]: ...
+    def convert_dir(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        concurrency: int = 4,
+        pages: str | None = None,
+        languages: list[str] | None = None,
+        images: bool = True,
+    ) -> AsyncGenerator[tuple[Path, Document | Exception]]: ...
     def __repr__(self) -> str: ...
 
 async def convert(

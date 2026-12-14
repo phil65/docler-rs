@@ -63,9 +63,9 @@ and Azure varies by model/region).*
 > **Note on `Docling`:** [docling.rs](https://github.com/docling-project/docling.rs) recognizes
 > layout, tables (merged headers, empty cells) and scanned text with local models, where the other
 > local converters guess or find nothing. It reads PDF, images, odt, rtf, epub, eml and msg. Bold,
-> italics and links of a PDF are lost. It costs about 65 MB in the binary, 700 MB of models, up to
+> italics and links of a PDF are lost. It costs about 65 MB in the binary, 480 MB of models, up to
 > 3 GB of memory and, on 16 cores, 0.5 to 1 second per page with text and 4 per scanned page. So it
-> is in neither `local` nor `all`, and not in the Python wheels: see
+> is in neither `local` nor `all`, and in Python its runtime is an extra (`docler-rs[docling]`): see
 > [Local OCR with docling](https://phil65.github.io/docler-rs/converters/#local-ocr-with-docling).
 > Conversions with models run one at a time.
 
@@ -235,7 +235,7 @@ The [Dockerfile](https://github.com/phil65/docler-rs/blob/main/Dockerfile), [com
 | `DataLab` | `DATALAB_API_KEY` |
 | `Upstage` | `UPSTAGE_API_KEY` |
 | `LlamaParse` | `LLAMAPARSE_API_KEY` |
-| `Docling` | `DOCLING_RS_MODELS_DIR`: the folder with the models (default: `.models` in the working directory or next to the binary) |
+| `Docling` | `DOCLING_RS_MODELS_DIR`: the folder with the models (default: where `docler-rs models download` puts them); `ORT_DYLIB_PATH`: the ONNX Runtime library, if it is not in the binary (default in Python: the one of the `onnxruntime` package) |
 | `DoclingServe` | `DOCLING_SERVE_ENDPOINT` (optional in live tests; defaults to `http://localhost:5001`) |
 
 <!-- --8<-- [end:env] -->

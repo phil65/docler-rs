@@ -4,6 +4,8 @@ pub mod calamine;
 pub mod csv;
 #[cfg(feature = "docling")]
 pub mod docling;
+#[cfg(feature = "docling")]
+pub mod docling_models;
 #[cfg(any(feature = "html", feature = "text", feature = "docling"))]
 mod embedded_images;
 #[cfg(feature = "html")]
@@ -35,6 +37,8 @@ pub use calamine::Calamine;
 pub use csv::{Csv, CsvDelimiter};
 #[cfg(feature = "docling")]
 pub use docling::Docling;
+#[cfg(feature = "docling")]
+pub use docling_models::{DOCLING_MODELS_ENV, docling_models_dir, download_docling_models};
 #[cfg(feature = "html")]
 pub use html::Html;
 #[cfg(feature = "pdf-inspector")]

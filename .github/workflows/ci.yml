@@ -61,6 +61,7 @@ jobs:
           - "--no-default-features --features calamine"
           - "--no-default-features --features csv"
           - "--no-default-features --features docling"
+          - "--no-default-features --features docling-dynamic"
           - "--no-default-features --features mistral"
           - "--no-default-features --features azure"
           - "--no-default-features --features docling-serve"
@@ -132,3 +133,18 @@ jobs:
 
       - name: Build and test Python bindings
         run: cd crates/docler-py && uv sync && uv run python scripts/generate_config_models.py --check && uv run pytest -q
+
+      # onnxruntime has no wheels for 3.15 yet
+      - name: Cache the docling models
+        if: matrix.python == '3.14'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/docler-rs/docling-models
+          key: docling-models-${{ hashFiles('crates/docler/src/backends/local/docling_models.rs') }}
+
+      - name: Test docling with its models
+        if: matrix.python == '3.14'
+        working-directory: crates/docler-py
+        run: |
+          uv run --extra docling docler-rs models download
+          uv run --extra docling pytest -q -rs tests/test_docling.py

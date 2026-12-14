@@ -22,6 +22,10 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.optional-dependencies]
+# Runs the models of the `docling` converter; before 1.29 it gets some of them wrong.
+docling = ["onnxruntime>=1.29"]
+
 [project.scripts]
 docler-rs = "docler_rs._cli:main"
 

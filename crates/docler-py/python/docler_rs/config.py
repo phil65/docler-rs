@@ -97,6 +97,17 @@ class CsvConfig(_ConfigBase):
     delimiter: CsvDelimiter | None = Field(default=None, description="Field delimiter (`comma`, `semicolon`, `tab`, `pipe`). Default: tab for TSV, detected for\nCSV.")
 
 
+class DoclingConfig(_ConfigBase):
+    """Local converter with layout, table and OCR models, backed by docling.rs (PDF, images, odt,
+    rtf, epub, e-mail).
+    """
+
+    type: Literal["docling"] = "docling"
+    do_ocr: bool = Field(default=True, description="Read text in scanned pages and images (default: `true`).")
+    do_table_structure: bool = Field(default=True, description="Recognize rows, columns and merged cells of tables (default: `true`).")
+    force_ocr: bool = Field(default=False, description="Read every PDF page with OCR, even if it has a text layer (default: `false`).")
+
+
 class DataLabConfig(_ConfigBase):
     """Remote DataLab Marker API converter."""
 
@@ -193,6 +204,7 @@ ConverterConfig: TypeAlias = Annotated[
     | TextConfig
     | CalamineConfig
     | CsvConfig
+    | DoclingConfig
     | DataLabConfig
     | UpstageConfig
     | DoclingServeConfig
@@ -215,6 +227,7 @@ __all__ = [
     "CsvConfig",
     "CsvDelimiter",
     "DataLabConfig",
+    "DoclingConfig",
     "DoclingServeConfig",
     "HtmlConfig",
     "HybridConfig",

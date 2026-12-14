@@ -59,6 +59,29 @@ asyncio.run(main())
 
 <!-- --8<-- [end:quickstart] -->
 
+## Many Files
+
+<!-- --8<-- [start:batch] -->
+
+`convert_many` and `convert_dir` convert several documents at once and yield each as soon as it is
+done. A file that fails yields its exception and does not stop the others:
+
+```python
+from docler_rs import Converter, Document
+
+converter = Converter({"type": "unpdf"})
+async for path, result in converter.convert_dir("reports"):
+    if isinstance(result, Document):
+        result.export_dir(f"out/{path.stem}")
+    else:
+        print(f"{path}: {result}")
+
+async for index, result in converter.convert_many(["a.pdf", "b.pdf"], concurrency=2):
+    ...
+```
+
+<!-- --8<-- [end:batch] -->
+
 ## Command Line
 
 The package includes the `docler-rs` command line (the same one as the Rust binary, without
@@ -73,6 +96,7 @@ uvx docler-rs convert deck.pptx -c undoc --markers none
 uvx docler-rs convert scan.pdf -c hybrid.json            # a ConverterConfig JSON file
 uvx docler-rs render form.pdf --pages 2 -o out           # out/form-p2.png
 uvx docler-rs converters                                 # compiled-in converters, prices
+uvx "docler-rs[docling]" models download                 # models for local OCR (480 MB)
 ```
 
 Exit codes: 0 on success, 1 when a command fails, 2 for usage errors.
@@ -94,6 +118,9 @@ are rejected with `ConfigError`.
 {"type": "text"}   # .txt, .md passed through (raw bytes: mime_type="text/plain; charset=...")
 {"type": "calamine"}  # .ods, .xlsx, .xlsm, .xlsb, .xls: one page per sheet
 {"type": "csv", "delimiter": "semicolon"}  # .csv, .tsv; delimiter optional (detected)
+
+# Local OCR, layout and tables; needs `docler-rs[docling]` and `docler-rs models download`
+{"type": "docling"}  # PDF, images; also .odt, .rtf, .epub, .eml, .msg, which need neither
 
 # Remote OCR converters (read env vars by default, or pass "api_key" explicitly)
 {"type": "mistral"}                          # MISTRAL_API_KEY

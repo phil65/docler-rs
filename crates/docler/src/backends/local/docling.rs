@@ -20,8 +20,10 @@ use crate::pdf;
 
 const CONVERTER_NAME: &str = "docling";
 const PDF_MIME: &str = "application/pdf";
-const MODELS_HINT: &str = "download them with docling.rs' `scripts/install/download_dependencies.sh` \
-     (it writes `.models/`) and point `DOCLING_RS_MODELS_DIR` at that directory";
+const MODELS_HINT: &str = "download them with `docler-rs models download`, or set \
+     `DOCLING_RS_MODELS_DIR` to the folder they are in";
+const RUNTIME_HINT: &str = "the docling converter needs the ONNX Runtime library: install \
+     `docler-rs[docling]` in Python, or set `ORT_DYLIB_PATH` to the library";
 
 /// One conversion with models at a time in this process: it uses all cores and gigabytes of
 /// memory, whichever [`Docling`] it belongs to.
@@ -133,8 +135,12 @@ impl Docling {
             .force_full_page_ocr(self.force_ocr)
     }
 
-    /// Fail if a model this converter needs is missing.
+    /// Fail if ONNX Runtime (which can be missing in a `docling-dynamic` build) or a model this
+    /// converter needs is not there.
     fn require_models(&self) -> Result<()> {
+        if docling::onnx_runtime_version().is_none() {
+            return Err(Error::MissingConfig(RUNTIME_HINT.to_owned()));
+        }
         let missing: Vec<String> = docling::model_inventory()
             .into_iter()
             .filter(|model| !model.found && self.needs(model.stage))

@@ -64,7 +64,7 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 | `text` | `Text` | local plain text / Markdown (passthrough) | `encoding_rs 0.8` |
 | `calamine` | `Calamine` | local spreadsheets: ods/xlsx/xlsm/xlsb/xls | `calamine 0.39` (MIT) — features `dates`, `picture`; +7 crates over the defaults (shares zip/XML with `undoc`) |
 | `csv` | `Csv` | local CSV / TSV | `csv 1` (MIT/Unlicense) + `encoding_rs` — +3 crates |
-| `docling` | `Docling` | local, with models: PDF, images, odt/rtf/epub/eml/msg. Not in `local` / `all` | `docling 2.100` (MIT) with only `pdf` — ONNX Runtime linked in, +65 MB; models separate |
+| `docling` | `Docling` | local, with models: PDF, images, odt/rtf/epub/eml/msg. Not in `local` / `all` | `docling 2.100` (MIT) with only `pdf` — ONNX Runtime linked in, +65 MB; `docling-dynamic` (the Python wheels) loads it from `ORT_DYLIB_PATH`, +36 MB. Models: `docler-rs models download`, a fixed snapshot of docling.rs' release |
 | `datalab` | `DataLab` | remote | `reqwest` |
 | `upstage` | `Upstage` | remote | `reqwest` |
 | `docling-serve` | `DoclingServe` | remote (self-hosted `docling-serve` v1) | `reqwest` |

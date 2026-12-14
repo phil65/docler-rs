@@ -1,6 +1,7 @@
 """Async Python bindings for `docler`: documents to Markdown with real page boundaries."""
 
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ._docler_rs import (
@@ -29,6 +30,8 @@ from ._docler_rs import pdf_info as _native_pdf_info
 from ._docler_rs import render_pages as _native_render_pages
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Iterable
+
     from . import config as config
     from .config import ConverterConfig
 
@@ -65,6 +68,57 @@ class Converter(_NativeConverter):
             mime_type=mime_type,
             filename=filename,
         )
+
+    async def convert_many(
+        self,
+        sources: Iterable[_Source],
+        *,
+        concurrency: int = 4,
+        pages: str | None = None,
+        languages: list[str] | None = None,
+        images: bool = True,
+    ) -> AsyncGenerator[tuple[int, Document | Exception]]:
+        """Convert several files or raw documents, yielding each as soon as it is done.
+
+        Yields the index of the source with its document, or with the exception if it failed: one
+        bad file does not stop the others. Leaving the loop early stops the rest.
+
+        Args:
+            sources: Paths or raw bytes; files are read when their turn comes
+            concurrency: Conversions at once
+            pages: Page selection, for every document
+            languages: Languages for the OCR, where the converter takes them
+            images: Extract images
+        """
+        if isinstance(sources, (str, bytes)):
+            raise TypeError("sources must be several paths or documents, not a single one")
+        batch = super().convert_many(
+            list(sources), concurrency=concurrency, pages=pages, languages=languages, images=images
+        )
+        while (item := await batch.next()) is not None:
+            yield item
+
+    async def convert_dir(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        concurrency: int = 4,
+        pages: str | None = None,
+        languages: list[str] | None = None,
+        images: bool = True,
+    ) -> AsyncGenerator[tuple[Path, Document | Exception]]:
+        """Convert the files in a folder and its subfolders that this converter can read.
+
+        Hidden files and, in a git repository, ignored ones are left out. Yields the path of
+        each file with its document or exception, like `convert_many`.
+        """
+        if not Path(path).is_dir():
+            raise NotADirectoryError(f"not a folder: {os.fspath(path)}")
+        batch = super().convert_dir(
+            path, concurrency=concurrency, pages=pages, languages=languages, images=images
+        )
+        while (item := await batch.next()) is not None:
+            yield item
 
 
 async def convert(

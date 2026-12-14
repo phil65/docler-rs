@@ -50,7 +50,9 @@ uv sync --reinstall-package docler-rs   # after Rust changes: `uv sync` alone ke
 
 ## The `docling` feature
 
-Opt-in (ONNX Runtime, separate models), so a plain `--workspace` build and test leaves it out:
+Opt-in (ONNX Runtime, separate models). `docling` links ONNX Runtime in; `docling-dynamic` loads its library
+from `ORT_DYLIB_PATH` and is what the Python package has, so a `--workspace` build has it, too. Build the CLI
+with `-p docler-cli`, or it gets the Python package's features. Set it up once with `docler-rs models download`.
 
 ```bash
 mbx clippy -p docler --features all,docling --all-targets -- -D warnings
@@ -77,7 +79,7 @@ Remote document-conversion APIs (rows populated as each backend is implemented):
 |---|---|---|---|---|
 | Azure AI Document Intelligence | https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/prebuilt/layout | REST API `2024-11-30`, `POST /documentintelligence/documentModels/{model}:analyze` (`prebuilt-layout`), poll `Operation-Location`, `GET .../figures/{id}` | `crates/docler/src/backends/remote/azure.rs` | same URL |
 | Datalab Marker API | https://www.datalab.to/app/reference | API v1, `POST /api/v1/marker` (`paginate=true`, 0-based `page_range`) → poll `request_check_url` | `crates/docler/src/backends/remote/datalab.rs` | https://www.datalab.to/openapi.json |
-| docling.rs (crate `docling`) | https://github.com/docling-project/docling.rs | `2.100`, feature `pdf`; model set `models-v1` | `crates/docler/src/backends/local/docling.rs` | https://github.com/docling-project/docling.rs/releases |
+| docling.rs (crate `docling`) | https://github.com/docling-project/docling.rs | `2.100`, feature `pdf`; models: snapshot `models-v1-4bf6ab59c6bf` (`RELEASE` and `SUMS_SHA256`, to update with the crate) | `crates/docler/src/backends/local/docling.rs`, `docling_models.rs` | https://github.com/docling-project/docling.rs/releases |
 | docling-serve | https://github.com/docling-project/docling-serve/blob/main/docs/usage.md | v1 API, `POST /v1/convert/file` (multipart form fields + `md_page_break_placeholder`) | `crates/docler/src/backends/remote/docling_serve.rs` | https://github.com/docling-project/docling-serve/releases |
 | LlamaParse | https://developers.llamaindex.ai/llamaparse/parse/ | REST API v1, `POST /api/v1/parsing/upload` (0-based `target_pages`) → poll `/job/{id}` → `GET /result/json` + `/result/image/{name}` | `crates/docler/src/backends/remote/llamaparse.rs` | same URL |
 | Mistral OCR | https://docs.mistral.ai/api/endpoint/ocr | `POST /v1/files` + `GET /v1/files/{id}/url` + `POST /v1/ocr` (`mistral-ocr-latest`) + guaranteed `DELETE /v1/files/{id}` | `crates/docler/src/backends/remote/mistral.rs` | same URL |

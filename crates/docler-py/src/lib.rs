@@ -1,3 +1,5 @@
+mod batch;
+mod docling;
 mod error;
 mod json_conv;
 mod model;
@@ -12,11 +14,13 @@ use docler::{
     Converter as DoclerConverter, ConverterConfig, PageImageOptions, PageSelection, Region,
     Request, Source, convert as docler_convert, detect_mime_type, pdf,
 };
+use futures::stream::{self, StreamExt as _};
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyList};
 use secrecy::{ExposeSecret as _, SecretString};
 
+use crate::batch::{Batch, Key, forward};
 use crate::error::{ConfigError, DoclerError, docler_err_to_py, docler_err_to_py_detached};
 use crate::json_conv::{json_to_py, py_to_json};
 use crate::model::{PyDocument, PyImage, PyPage, PyPageImage};
@@ -104,7 +108,16 @@ fn extract_raw_config(config: &Bound<'_, PyAny>) -> PyResult<RawConverterConfig>
 }
 
 impl RawConverterConfig {
-    fn parse(self) -> PyResult<ConverterConfig> {
+    /// Parse the configuration and, if it has a `docling` converter, let that find its libraries.
+    fn parse(self, py: Python<'_>) -> PyResult<ConverterConfig> {
+        let config = self.parse_config()?;
+        if docling::is_used(&config) {
+            docling::prepare(py)?;
+        }
+        Ok(config)
+    }
+
+    fn parse_config(self) -> PyResult<ConverterConfig> {
         let res = match self {
             Self::DefaultUnpdf => return Ok(ConverterConfig::Unpdf(Default::default())),
             Self::JsonString(s) => serde_json::from_str::<ConverterConfig>(&s),
@@ -146,7 +159,7 @@ impl PyConverter {
     #[new]
     fn new(py: Python<'_>, config: &Bound<'_, PyAny>) -> PyResult<Self> {
         let raw = extract_raw_config(config)?;
-        let cfg = raw.parse()?;
+        let cfg = raw.parse(py)?;
         let inner = cfg.build().map_err(|e| docler_err_to_py(py, e))?;
         Ok(Self { inner })
     }
@@ -198,6 +211,63 @@ impl PyConverter {
         })
     }
 
+    /// Convert several files or raw documents: `(index, document or exception)` as they finish.
+    #[pyo3(signature = (sources, *, concurrency, pages = None, languages = None, images = true))]
+    fn convert_many(
+        &self,
+        py: Python<'_>,
+        sources: Vec<Bound<'_, PyAny>>,
+        concurrency: usize,
+        pages: Option<String>,
+        languages: Option<Vec<String>>,
+        images: bool,
+    ) -> PyResult<Batch> {
+        let inputs = sources
+            .iter()
+            .map(extract_source)
+            .collect::<PyResult<Vec<_>>>()?;
+        let req =
+            build_request(pages, None, languages, images).map_err(|e| docler_err_to_py(py, e))?;
+        let converter = Arc::clone(&self.inner);
+        let concurrency = concurrency.max(1);
+        Ok(Batch::spawn(concurrency, |sender| async move {
+            // Not docler's `convert_many`: that has every document in memory from the start.
+            let (converter, req) = (converter.as_ref(), &req);
+            let results = stream::iter(inputs.into_iter().enumerate())
+                .map(|(index, input)| async move {
+                    let result = match load_source(input, None, None).await {
+                        Ok(source) => docler_convert(converter, source, req).await,
+                        Err(err) => Err(err),
+                    };
+                    (Key::Index(index), result)
+                })
+                .buffer_unordered(concurrency);
+            forward(results, sender).await;
+        }))
+    }
+
+    /// Convert the files of a folder: `(path, document or exception)` as they finish.
+    #[pyo3(signature = (path, *, concurrency, pages = None, languages = None, images = true))]
+    fn convert_dir(
+        &self,
+        py: Python<'_>,
+        path: PathBuf,
+        concurrency: usize,
+        pages: Option<String>,
+        languages: Option<Vec<String>>,
+        images: bool,
+    ) -> PyResult<Batch> {
+        let req =
+            build_request(pages, None, languages, images).map_err(|e| docler_err_to_py(py, e))?;
+        let converter = Arc::clone(&self.inner);
+        let concurrency = concurrency.max(1);
+        Ok(Batch::spawn(concurrency, |sender| async move {
+            let results = docler::convert_dir(converter.as_ref(), path, &req, concurrency)
+                .map(|(path, result)| (Key::Path(path), result));
+            forward(results, sender).await;
+        }))
+    }
+
     fn __repr__(&self) -> String {
         format!("Converter({:?})", self.inner.name())
     }
@@ -224,9 +294,9 @@ fn convert<'py>(
         None => RawConverterConfig::DefaultUnpdf,
     };
     let password = password.map(SecretString::from);
+    let cfg = raw_cfg.parse(py)?;
 
     pyo3_async_runtimes::tokio::future_into_py(py, async move {
-        let cfg = raw_cfg.parse()?;
         let conv = cfg.build().map_err(docler_err_to_py_detached)?;
         let req =
             build_request(pages, password, languages, images).map_err(docler_err_to_py_detached)?;
@@ -342,12 +412,19 @@ fn config_schema<'py>(py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
     json_to_py(py, &value)
 }
 
+/// The folder for the docling models: `DOCLING_RS_MODELS_DIR`, else one in the user's cache.
+#[pyfunction]
+fn docling_models_dir() -> PathBuf {
+    docler::docling_models_dir()
+}
+
 /// Run the `docler-rs` command line with `argv` (program name first) and return its exit code.
 ///
 /// Used by the `docler-rs` console script; runs without holding the GIL.
 #[pyfunction]
-fn cli_main(py: Python<'_>, argv: Vec<String>) -> i32 {
-    py.detach(|| docler_cli::main_from_args(argv))
+fn cli_main(py: Python<'_>, argv: Vec<String>) -> PyResult<i32> {
+    docling::prepare(py)?;
+    Ok(py.detach(|| docler_cli::main_from_args(argv)))
 }
 
 #[pymodule]
@@ -363,6 +440,7 @@ fn _docler_rs(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(render_pages, m)?)?;
     m.add_function(wrap_pyfunction!(converters, m)?)?;
     m.add_function(wrap_pyfunction!(config_schema, m)?)?;
+    m.add_function(wrap_pyfunction!(docling_models_dir, m)?)?;
     m.add_function(wrap_pyfunction!(cli_main, m)?)?;
     error::register_exceptions(py, m)?;
     Ok(())
