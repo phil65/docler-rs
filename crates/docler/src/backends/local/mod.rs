@@ -14,8 +14,6 @@ pub mod html;
 pub mod ocr_classifier;
 #[cfg(feature = "pdf-oxide")]
 mod page_layout;
-#[cfg(feature = "unpdf")]
-mod painted_images;
 #[cfg(feature = "pdf-oxide")]
 pub mod pdf_layout;
 #[cfg(feature = "pdf-oxide")]

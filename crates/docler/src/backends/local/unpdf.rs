@@ -11,8 +11,6 @@ use crate::converter::{Capabilities, Converter, Numbering, Request, Selection, S
 use crate::error::{Error, Result};
 use crate::model::{Image, PageUnit, RawDocument, RawPage};
 
-use super::painted_images::PaintedImages;
-
 const CONVERTER_NAME: &str = "unpdf";
 const PDF_MIME: &str = "application/pdf";
 
@@ -93,30 +91,6 @@ fn convert_blocking(
     }
     doc.pages.sort_by_key(|p| p.number);
 
-    if extract_images {
-        let page_numbers: Vec<u32> = doc.pages.iter().map(|p| p.number).collect();
-        let has_image_blocks = doc
-            .pages
-            .iter()
-            .any(|p| p.elements.iter().any(|b| matches!(b, Block::Image { .. })));
-        // `unpdf` gives every page an image block for each image in its resource dictionary,
-        // painted there or not; keep only the ones the page paints (when that can be told).
-        let painted = has_image_blocks
-            .then(|| PaintedImages::load(data, password, &page_numbers))
-            .flatten();
-        if let Some(painted) = &painted {
-            for page in &mut doc.pages {
-                let number = page.number;
-                page.elements.retain(|block| match block {
-                    Block::Image { resource_id, .. } => {
-                        painted.paints(number, resource_id) != Some(false)
-                    }
-                    _ => true,
-                });
-            }
-        }
-    }
-
     // Map unpdf's resource ids (deduplicated across pages by `unpdf`) to docler's canonical
     // `img-{n}` ids and `{id}.{ext}` filenames, numbered and paged by first reference.
     let mut resources: HashMap<String, Resource> = HashMap::new();
@@ -175,14 +149,14 @@ fn convert_blocking(
 
     // Render each page individually using `BlockRenderer` + `CleanupPipeline` so form-field
     // summaries are not repeated per page and rendering stays O(pages).
-    let block_renderer = BlockRenderer::new(RenderOptions::default());
+    let mut block_renderer = BlockRenderer::new(RenderOptions::default());
     let cleanup = CleanupPipeline::from_preset(CleanupPreset::Standard);
 
     let pages = doc
         .pages
         .iter()
         .map(|page| {
-            let markdown = render_page_markdown(page, &block_renderer, &cleanup);
+            let markdown = render_page_markdown(page, &mut block_renderer, &cleanup);
             RawPage::new(page.number, markdown)
         })
         .collect();
@@ -202,7 +176,7 @@ fn convert_blocking(
 
 fn render_page_markdown(
     page: &unpdf::Page,
-    block_renderer: &BlockRenderer,
+    block_renderer: &mut BlockRenderer,
     cleanup: &CleanupPipeline,
 ) -> String {
     let mut raw = String::new();

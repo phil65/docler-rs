@@ -124,7 +124,7 @@ mock tests.
 - [x] `render_pages` / `docler-rs render`: a page or a region of it as an image, for forms and
   diagrams.
 - [ ] Blocks with bounding boxes, only to know which region to render.
-- [ ] unpdf upgrade once [unpdf#46](https://github.com/iyulab/unpdf/issues/46) (slow transparent
+- [x] unpdf upgrade once [unpdf#46](https://github.com/iyulab/unpdf/issues/46) (slow transparent
   groups) is released. 0.57 also fixed unpdf#45: drop `painted_images.rs` then.
 - [ ] Report pdf_oxide's wrong rotation sign
   ([draft](docs/upstream/pdf_oxide-rotation-sign.md)), then drop our workaround.

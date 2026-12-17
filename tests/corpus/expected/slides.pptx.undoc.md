@@ -6,11 +6,6 @@
 
 ## Corpus Author
 
-
-> **Notes:**
-> Speaker note: keep the agenda under one minute.
-> 2
-
 <!-- docler:page_break {"name":"Slide 2","next_page":2} -->
 
 ## Slide 2
@@ -20,6 +15,10 @@
 - Results
 - Roadmap
 - Questions
+
+
+> **Notes:**
+> Speaker note: keep the agenda under one minute.
 
 <!-- docler:page_break {"name":"Slide 3","next_page":3} -->
 

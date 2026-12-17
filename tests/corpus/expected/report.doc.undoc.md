@@ -11,11 +11,11 @@ The field team visited **twelve sites** in the third quarter. Two sites were *cl
 ## Findings
 
 1. Water levels
-  - North basin: stable
-  - South basin: rising
+   - North basin: stable
+   - South basin: rising
 1. Equipment
-  - Pump 3 replaced
-  - Sensor array recalibrated
+   - Pump 3 replaced
+   - Sensor array recalibrated
 2. Staffing unchanged
 
 Site visits in Q3

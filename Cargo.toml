@@ -13,9 +13,9 @@ repository = "https://github.com/phil65/docler-rs"
 [workspace.dependencies]
 async-trait = "0.1"
 axum = { version = "0.8", features = ["multipart"] }
-base64 = "0.22"
+base64 = "0.23"
 bytes = "1"
-calamine = { version = "0.39", features = ["dates", "picture"] }
+calamine = { version = "0.40", features = ["dates", "picture"] }
 chrono = { version = "0.4", features = ["serde"] }
 encoding_rs = "0.8"
 clap = { version = "4", features = ["derive"] }
@@ -23,9 +23,9 @@ csv = "1"
 # Only with the `docling` feature. `pdf` is the model pipeline; no network, audio or video.
 docling = { version = "2.100.1", default-features = false, features = ["pdf"] }
 futures = "0.3"
-htmd = "0.7"
+htmd = "0.8"
 ignore = "0.4"
-lopdf = "0.45"
+lopdf = "0.48"
 mime_guess = "2"
 pdf-inspector = { version = "1.27", default-features = false }
 pdf_oxide = "0.3.78"
@@ -40,8 +40,8 @@ subtle = "2"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "fs", "macros", "sync", "time"] }
 tower = "0.5"
-tower-http = { version = "0.6", features = ["cors", "limit", "trace"] }
+tower-http = { version = "0.7", features = ["cors", "limit", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-undoc = { version = "0.30", default-features = false, features = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "codepages"] }
-unpdf = { version = "0.56", default-features = false }
+undoc = { version = "0.31", default-features = false, features = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "codepages"] }
+unpdf = { version = "0.57", default-features = false }
