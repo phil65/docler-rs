@@ -125,7 +125,7 @@ mock tests.
   diagrams.
 - [ ] Blocks with bounding boxes, only to know which region to render.
 - [x] unpdf upgrade once [unpdf#46](https://github.com/iyulab/unpdf/issues/46) (slow transparent
-  groups) is released. 0.57 also fixed unpdf#45: drop `painted_images.rs` then.
+  groups) is released (0.57.1). 0.57 fixed unpdf#45: `painted_images.rs` is gone.
 - [ ] Report pdf_oxide's wrong rotation sign
   ([draft](docs/upstream/pdf_oxide-rotation-sign.md)), then drop our workaround.
 

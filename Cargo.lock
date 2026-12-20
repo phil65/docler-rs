@@ -288,9 +288,9 @@ dependencies = [
 
 [[package]]
 name = "block-buffer"
-version = "0.12.2"
+version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b0f73270c90b44a606fe795a9343b4dcdde2ba004e100a2657480afc6c70dfd7"
+checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
 dependencies = [
  "hybrid-array",
 ]
@@ -438,9 +438,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.14.0"
+version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
+checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
 dependencies = [
  "find-msvc-tools",
  "jobserver",
@@ -524,7 +524,7 @@ version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
 dependencies = [
- "block-buffer 0.12.2",
+ "block-buffer 0.12.3",
  "crypto-common 0.2.2",
  "inout",
 ]
@@ -577,6 +577,12 @@ checksum = "c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678"
 dependencies = [
  "cc",
 ]
+
+[[package]]
+name = "cmov"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
 
 [[package]]
 name = "codepage"
@@ -773,6 +779,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctutils"
+version = "0.4.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
+dependencies = [
+ "cmov",
+]
+
+[[package]]
 name = "darling"
 version = "0.20.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -905,7 +920,7 @@ version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
- "block-buffer 0.12.2",
+ "block-buffer 0.12.3",
  "const-oid",
  "crypto-common 0.2.2",
 ]
@@ -1086,9 +1101,9 @@ dependencies = [
 
 [[package]]
 name = "docling"
-version = "2.100.1"
+version = "2.114.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f35bc599aa842bbff2b9d673e4e714134183ca0725e732649b54f8fc2eb0aaef"
+checksum = "ab15e4ccabeffdd3e10b94f5ecc3ccf717c878362f050089970384551500c49e"
 dependencies = [
  "aes",
  "base64 0.22.1",
@@ -1125,9 +1140,9 @@ dependencies = [
 
 [[package]]
 name = "docling-asr"
-version = "2.100.1"
+version = "2.114.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85e8d0a036b084802012a060e37b823ba4bd0495b1961c53a63dc4dc241beb40"
+checksum = "70611cb8a592aadefa486780f088e8012b0ac3f64d9779b4a787838b6cf050ff"
 dependencies = [
  "docling-core",
  "docling-onnx",
@@ -1138,9 +1153,9 @@ dependencies = [
 
 [[package]]
 name = "docling-core"
-version = "2.100.1"
+version = "2.114.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "caf4d5d61dc6336c7fc4f123f2ef1b11654936c56b92a81b360bf65a11cc9d1f"
+checksum = "d184097070c3e9707aaaa7f3977b531d6c6e7d4538992f402872dbbe2a4e2427"
 dependencies = [
  "libc",
  "png",
@@ -1152,9 +1167,9 @@ dependencies = [
 
 [[package]]
 name = "docling-onnx"
-version = "2.100.1"
+version = "2.114.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "577c55281ec38f6d3ddb3cb08307f5e17f2e23d8e33b1cda3425f9dd7fd60ffe"
+checksum = "e2f2af0fad98245d1afbf2d3c0ea9343d30a86706648686fd1fc22452e248407"
 dependencies = [
  "docling-core",
  "libloading 0.8.9",
@@ -1163,10 +1178,11 @@ dependencies = [
 
 [[package]]
 name = "docling-pdf"
-version = "2.100.1"
+version = "2.114.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d57d1df88c072f2c03428340ccb167521fd9eefce8031428f1f974698b137952"
+checksum = "ab1a7191fd1e59f4ed6b1a9dd6f115735afc83f6076e131d0b5147c9fe7ef1e5"
 dependencies = [
+ "ctutils",
  "docling-core",
  "docling-onnx",
  "fast_image_resize",
@@ -1746,9 +1762,9 @@ checksum = "85cee263a262c89b17538eb1e14bda909041bd04697952806b2e5511afa42fc6"
 
 [[package]]
 name = "htmd"
-version = "0.8.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34e5a1eb365e1e7f0c7f3777a433af64a8b29ea4c17db39d4ebffbce18f36774"
+checksum = "501a40656eea1339ac031895b1a4b4d4bf89c9411228a3dafe01e3db68c0e593"
 dependencies = [
  "ego-tree",
  "html5ever 0.40.1",
@@ -2275,9 +2291,9 @@ dependencies = [
 
 [[package]]
 name = "kurbo"
-version = "0.13.1"
+version = "0.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4b60dfc32f652b926df6192e55525b16d186c69d47876c3ead4da5cc9f8450e2"
+checksum = "d81955189231c3ba88324091588384f55ff31b2b651958892675a852cc0237ed"
 dependencies = [
  "arrayvec",
  "euclid",
@@ -2293,9 +2309,9 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libloading"
@@ -3363,9 +3379,9 @@ dependencies = [
 
 [[package]]
 name = "rangemap"
-version = "1.9.0"
+version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2d43a8c8c74056248124068fde0df374d1ddf9039e747d190f01c36faeaab08"
+checksum = "29c02dfcabcb2d496f41c9cdf9d5a33e115455225c68012e1a98f589e04dbffd"
 
 [[package]]
 name = "rawpointer"
@@ -4103,9 +4119,9 @@ dependencies = [
 
 [[package]]
 name = "smallvec"
-version = "1.16.6"
+version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "snap"
@@ -4841,9 +4857,9 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "undoc"
-version = "0.31.1"
+version = "0.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b29de0d2a9e33af713fade52c817051f93ce4ecaccce30b8730243ee31e381a"
+checksum = "0a43531c40b8f0925ab04c7aa37b9b874659569a733fd9c21f214536fc9e861e"
 dependencies = [
  "cfb 0.17.0",
  "encoding_rs",
@@ -4944,15 +4960,15 @@ checksum = "39ec24b3121d976906ece63c9daad25b85969647682eee313cb5779fdd69e14e"
 
 [[package]]
 name = "unparser-shared"
-version = "0.12.0"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e6c10cbfd80a3a0b11f39fc9b0c5b4cd4560114c50e643ddf115f1e23fbe865d"
+checksum = "a3f7633db2b74019cc44d209d30e46ec31f61eb708148820b564b446aa076f44"
 
 [[package]]
 name = "unpdf"
-version = "0.57.1"
+version = "0.58.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ce4ca18d56aea612f0fde90ed6752ae06e8d6f6877660fd8ce697dccfdf986b"
+checksum = "2fb75893416e3148576a1b05c2f6f5947ce4131ea786aca294db2e09945b5eeb"
 dependencies = [
  "aes",
  "cbc",
@@ -5618,9 +5634,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.9.0"
+version = "9.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
+checksum = "9fffaf455379727f22cc7e9c3cbb53957829e61d7d92d8462d626e7f9114d304"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
@@ -5631,7 +5647,7 @@ dependencies = [
  "memchr",
  "nix",
  "typed-path",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "zeroize",
  "zopfli",
 ]

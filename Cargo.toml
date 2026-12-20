@@ -21,7 +21,7 @@ encoding_rs = "0.8"
 clap = { version = "4", features = ["derive"] }
 csv = "1"
 # Only with the `docling` feature. `pdf` is the model pipeline; no network, audio or video.
-docling = { version = "2.100.1", default-features = false, features = ["pdf"] }
+docling = { version = "2.114.0", default-features = false, features = ["pdf"] }
 futures = "0.3"
 htmd = "0.8"
 ignore = "0.4"
@@ -43,5 +43,5 @@ tower = "0.5"
 tower-http = { version = "0.7", features = ["cors", "limit", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-undoc = { version = "0.31", default-features = false, features = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "codepages"] }
-unpdf = { version = "0.57", default-features = false }
+undoc = { version = "0.32", default-features = false, features = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "codepages"] }
+unpdf = { version = "0.58", default-features = false }

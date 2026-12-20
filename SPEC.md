@@ -56,15 +56,15 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 
 | Feature | Backend | Kind | Crate (verified 2026-12-02) |
 |---|---|---|---|
-| `unpdf` | `Unpdf` | local PDF | `unpdf 0.56` (MIT) — `default-features = false` (defaults pull `ai`/`refine`) |
+| `unpdf` | `Unpdf` | local PDF | `unpdf 0.58` (MIT) — `default-features = false` (defaults pull `ai`/`refine`) |
 | `pdf-oxide` | `PdfOxide`, `PdfLayout` | local PDF | `pdf_oxide 0.3.78` (MIT/Apache-2.0) — ~141 crates in its tree, the heaviest local backend |
 | `pdf-inspector` | `OcrClassifier` (not a converter) | per-page "needs OCR" classifier for `HybridPdf` and `docler-rs info` | `pdf-inspector 1.27` (MIT) — default features are empty; never enable `ocr` (pulls ort/pdfium) |
-| `undoc` | `Undoc` | local Office: docx/xlsx/pptx/doc/xls/ppt | `undoc 0.30` (MIT) — `default-features = false` + the format features |
+| `undoc` | `Undoc` | local Office: docx/xlsx/pptx/doc/xls/ppt | `undoc 0.32` (MIT) — `default-features = false` + the format features |
 | `html` | `Html` | local HTML / XHTML | `htmd 0.7` (Apache-2.0) + `encoding_rs 0.8` — 27 crates together |
 | `text` | `Text` | local plain text / Markdown (passthrough) | `encoding_rs 0.8` |
 | `calamine` | `Calamine` | local spreadsheets: ods/xlsx/xlsm/xlsb/xls | `calamine 0.39` (MIT) — features `dates`, `picture`; +7 crates over the defaults (shares zip/XML with `undoc`) |
 | `csv` | `Csv` | local CSV / TSV | `csv 1` (MIT/Unlicense) + `encoding_rs` — +3 crates |
-| `docling` | `Docling` | local, with models: PDF, images, odt/rtf/epub/eml/msg. Not in `local` / `all` | `docling 2.100` (MIT) with only `pdf` — ONNX Runtime linked in, +65 MB; `docling-dynamic` (the Python wheels) loads it from `ORT_DYLIB_PATH`, +36 MB. Models: `docler-rs models download`, a fixed snapshot of docling.rs' release |
+| `docling` | `Docling` | local, with models: PDF, images, odt/rtf/epub/eml/msg. Not in `local` / `all` | `docling 2.114` (MIT) with only `pdf` — ONNX Runtime linked in, +65 MB; `docling-dynamic` (the Python wheels) loads it from `ORT_DYLIB_PATH`, +36 MB. Models: `docler-rs models download`, a fixed snapshot of docling.rs' release |
 | `datalab` | `DataLab` | remote | `reqwest` |
 | `upstage` | `Upstage` | remote | `reqwest` |
 | `docling-serve` | `DoclingServe` | remote (self-hosted `docling-serve` v1) | `reqwest` |
@@ -72,7 +72,7 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 | `azure` | `AzureDocIntelligence` | remote | `reqwest` |
 | `llamaparse` | `LlamaParse` | remote | `reqwest` |
 | `hybrid` | `HybridPdf` | classifier + local text converter + remote OCR converter | — |
-| `render` | `render_pages` (not a converter) | PDF pages as images | `unpdf 0.56` with `raster`, `standard-fonts` — +21 crates |
+| `render` | `render_pages` (not a converter) | PDF pages as images | `unpdf 0.58` with `raster`, `standard-fonts` — +21 crates |
 | `config` | serde config + JSON schema | — | `serde`, `schemars` |
 | `local` / `remote` / `all` | bundles | — | — |
 
@@ -357,15 +357,16 @@ so is the sign of the angle where CTM and text matrix both mirror (Chrome, cairo
 `render_pages` (feature `render`, `page_image.rs`) renders pages, or a region of them given in
 fractions of the page, as PNG. It is not a converter: the caller picks the pages after reading the
 text. `PageImage::missing` names what the renderer could not paint. There is no HTTP endpoint.
-Each page has a time limit (30 s by default): unpdf 0.57 blends every transparent group over the
-whole page, so plots with hundreds of them take 5 to 20 s instead of well under one
-([unpdf#46](https://github.com/iyulab/unpdf/issues/46), reported with a fix).
+Each page has a time limit (30 s by default). Up to unpdf 0.57.0 every transparent group was blended
+over the whole page, so plots with hundreds of them took 5 to 20 s; 0.57.1 composites a group over
+its clip's box only ([unpdf#46](https://github.com/iyulab/unpdf/issues/46)), and a page of 600 such
+groups renders in about 0.1 s.
 
 Renderers compared with Poppler on 65 pages (none crashed):
 
 | Renderer | Crates added | Result |
 |---|---|---|
-| `unpdf` (`raster`) | 21 | every page right, 13 ms per page (median; seconds with many transparent groups), reports what it left out |
+| `unpdf` (`raster`) | 21 | every page right, 13 ms per page (median), reports what it left out |
 | `hayro` | 34 | fine |
 | `pdf_oxide` | 46 | one page garbled, one blank |
 

@@ -125,7 +125,9 @@ Ask 1st level support Issue resolved
 
 1st level support agent 2nd level
 
-issue issue 1st level support agent Unsure? Ask 2nd level support no 2nd level support agent yes issue
+issue issue 1st level support agent Unsure?
+
+Ask 2nd level support no 2nd level support agent yes issue
 
 2nd level support agent Ask developer Software developer
 
