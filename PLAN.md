@@ -136,6 +136,16 @@ mock tests.
 - [x] In the Python wheels, with ONNX Runtime from the extra `docling`; `docler-rs models download`.
 - [x] Python `Converter.convert_many` / `convert_dir`.
 - [x] A Docker image with the models (`-docling` tags), for OCR on a server.
+- [ ] Route more of docling's formats. Its readers are not behind cargo features: with only `pdf`
+  they are all compiled in, as plain parsers (models are only for PDF and images). Add to
+  `FORMATS` in `docling.rs` what no other converter reads: odp/odg, LaTeX, AsciiDoc, MHTML,
+  Visio, SVG, VTT, JATS/USPTO/XBRL XML. Not docx/pptx/xlsx/html/csv (undoc, calamine, html).
+  Check where docling gives slide/page boundaries (odp/odg) instead of `PageUnit::Whole`.
+- [ ] Measure docling without `pdf` (`default-features = false`, no ONNX Runtime): if it
+  builds and its tree is acceptable, a light feature in the default build for those formats,
+  so they need neither the `docling` feature nor the docling image.
+- Not planned: docling's `asr` (audio/video, no pages), `vlm` (network; the remote backends
+  cover it), `ner` (analysis, not conversion); `heif` only on demand.
 
 ## Later (v0.2+)
 
