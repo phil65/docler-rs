@@ -382,6 +382,44 @@ async fn text_passes_markdown_and_plain_text_through() {
     assert_eq!(doc.pages[0].markdown, "Grüße");
 }
 
+/// htmd converts recursively: without a depth limit, a few thousand nested elements overflow the
+/// stack, which aborts the whole process.
+#[cfg(feature = "html")]
+#[tokio::test]
+async fn html_nested_too_deeply_is_an_error_not_a_crash() {
+    let nested = |open: &str, close: &str, depth: usize| {
+        let html = format!("{}deep text{}", open.repeat(depth), close.repeat(depth));
+        Source::from_bytes(html.into_bytes(), "text/html")
+    };
+
+    for (open, close) in [
+        ("<div>", "</div>"),
+        ("<ul><li>", "</li></ul>"),
+        ("<blockquote>", "</blockquote>"),
+        ("<table><tr><td>", "</td></tr></table>"),
+    ] {
+        let elements = open.matches('<').count();
+        let doc = convert(
+            &docler::Html,
+            nested(open, close, 300 / elements),
+            &Request::default(),
+        )
+        .await
+        .unwrap();
+        assert!(doc.pages[0].markdown.contains("deep text"), "{open}");
+
+        let err = convert(
+            &docler::Html,
+            nested(open, close, 5_000 / elements),
+            &Request::default(),
+        )
+        .await
+        .unwrap_err();
+        assert!(matches!(err, Error::Backend { .. }), "{open}: {err}");
+        assert!(err.to_string().contains("nested"), "{open}: {err}");
+    }
+}
+
 #[cfg(all(feature = "html", feature = "text", feature = "unpdf"))]
 #[tokio::test]
 async fn router_dispatches_html_text_and_pdf() {

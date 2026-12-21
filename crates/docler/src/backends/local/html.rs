@@ -3,6 +3,7 @@ use std::borrow::Cow;
 use async_trait::async_trait;
 use htmd::HtmlToMarkdown;
 use htmd::node::Node;
+use htmd::options::{NestingDepthLimit, Options};
 use serde_json::{Map, Value};
 
 use crate::backends::local::embedded_images::localize_images;
@@ -22,12 +23,17 @@ const SUPPORTED_MIMES: [&str; 2] = [HTML_MIME, XHTML_MIME];
 /// become metadata instead), scripts, styles, templates, and `<noscript>` fallbacks.
 const SKIPPED_TAGS: [&str; 5] = ["head", "script", "style", "template", "noscript"];
 
+/// The deepest element nesting that is converted; browsers cap it at 512, too. htmd recurses into
+/// elements, so nesting without a limit would overflow the stack, which aborts the process.
+const MAX_NESTING_DEPTH: usize = 512;
+
 /// Local pure-Rust HTML converter backed by [`htmd`].
 ///
 /// HTML has no pages, so the result is one [`PageUnit::Whole`] page. The `<title>` and
 /// `<meta name="author">` become document metadata; `data:` URI images become extracted images
 /// and other relative image references become links (the referenced files are not part of the
 /// input). The encoding comes from a BOM, the MIME `charset` parameter or a `<meta>` declaration.
+/// Elements nested more than 512 levels deep are an error.
 #[derive(Debug, Clone, Default)]
 pub struct Html;
 
@@ -80,13 +86,26 @@ impl Converter for Html {
 fn convert_blocking(data: &[u8], mime_type: &str, extract_images: bool) -> Result<RawDocument> {
     let decoded = decode(CONVERTER_NAME, data, mime_type, TextKind::Html)?;
     let converter = HtmlToMarkdown::builder()
+        .options(Options {
+            nesting_depth_limit: NestingDepthLimit::Error(MAX_NESTING_DEPTH),
+            ..Options::default()
+        })
         .skip_tags(SKIPPED_TAGS.to_vec())
         .build();
     let tree = converter.html_to_tree(&decoded.text).map_err(map_error)?;
     let root = tree.root();
     let title = find_title(&root);
     let author = find_meta_author(&root);
-    let markdown = converter.convert(&tree).map_err(map_error)?;
+    let markdown = converter.convert(&tree).map_err(|err| {
+        if err.kind() == std::io::ErrorKind::InvalidData {
+            Error::Backend {
+                converter: CONVERTER_NAME.to_owned(),
+                message: format!("elements are nested more than {MAX_NESTING_DEPTH} levels deep"),
+            }
+        } else {
+            map_error(err)
+        }
+    })?;
 
     let localized = localize_images(&markdown, 1, extract_images);
     let mut extra = Map::new();
