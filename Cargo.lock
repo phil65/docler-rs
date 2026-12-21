@@ -1031,10 +1031,10 @@ dependencies = [
  "docling",
  "encoding_rs",
  "futures",
- "htmd",
  "ignore",
  "lopdf 0.48.0",
  "mime_guess",
+ "mkconvert",
  "pdf-inspector",
  "pdf_oxide",
  "pulldown-cmark",
@@ -2518,6 +2518,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "mdream"
+version = "2.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bea3329ec299b7ee6640b014f12fb0949a5a8497f279810b62ddcd0d878847a8"
+
+[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2583,6 +2589,18 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "mkconvert"
+version = "4.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57f45087106a4800856f7a9866393457cf99415367e79b808c22116f27b72126"
+dependencies = [
+ "htmd",
+ "mdream",
+ "serde",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

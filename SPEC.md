@@ -60,7 +60,7 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 | `pdf-oxide` | `PdfOxide`, `PdfLayout` | local PDF | `pdf_oxide 0.3.78` (MIT/Apache-2.0) — ~141 crates in its tree, the heaviest local backend |
 | `pdf-inspector` | `OcrClassifier` (not a converter) | per-page "needs OCR" classifier for `HybridPdf` and `docler-rs info` | `pdf-inspector 1.27` (MIT) — default features are empty; never enable `ocr` (pulls ort/pdfium) |
 | `undoc` | `Undoc` | local Office: docx/xlsx/pptx/doc/xls/ppt | `undoc 0.32` (MIT) — `default-features = false` + the format features |
-| `html` | `Html` | local HTML / XHTML | `htmd 0.7` (Apache-2.0) + `encoding_rs 0.8` — 27 crates together |
+| `html` | `Html` | local HTML / XHTML | `mkconvert 4.1` (MIT) with only `html` (`htmd`, `mdream`) + `encoding_rs 0.8` |
 | `text` | `Text` | local plain text / Markdown (passthrough) | `encoding_rs 0.8` |
 | `calamine` | `Calamine` | local spreadsheets: ods/xlsx/xlsm/xlsb/xls | `calamine 0.39` (MIT) — features `dates`, `picture`; +7 crates over the defaults (shares zip/XML with `undoc`) |
 | `csv` | `Csv` | local CSV / TSV | `csv 1` (MIT/Unlicense) + `encoding_rs` — +3 crates |
@@ -277,7 +277,7 @@ decrypts first (step 2).
 | `PdfLayout` | PDF | `pdf_oxide`'s `extract_chars(page_index)`; our own layout (6.2) as one fenced `text` block per page | no |
 | `Docling` | PDF, images, odt, rtf, epub, eml, msg | PDF: one conversion per page (`page_range(n, n)`), because docling joins paragraphs across page breaks and its memory grows with the pages read; the rest is `Whole`. Missing models are `MissingConfig` (docling would go on without OCR / with guessed tables) | yes (embedded export, then `localize_images_into`) |
 | `Undoc` | docx, xlsx, pptx, doc, xls, ppt | walk `undoc::Document.sections` (one per slide/sheet, with `name`) instead of parsing `<!-- slide N: … -->` comments; for docx/doc split at `Block::PageBreak` (`PageUnit::ExplicitBreak`) | yes (`Document.resources`) |
-| `Html` | html, xhtml | none: one `PageUnit::Whole` page. `htmd` with `head`/`script`/`style`/`template`/`noscript` skipped; `<title>` and `<meta name="author">` become metadata | `data:` URIs |
+| `Html` | html, xhtml | none: one `PageUnit::Whole` page. `htmd` (through `mkconvert`) with `head`/`script`/`style`/`template`/`noscript` skipped; `<title>` and `<meta name="author">` become metadata | `data:` URIs |
 | `Text` | txt, md | none: one `PageUnit::Whole` page, text passed through | `data:` URIs |
 | `Calamine` | ods, xlsx, xlsm, xlsb, xls | `sheets_metadata()` in tab order (VBA modules skipped): one `PageUnit::Sheet` page per sheet, labelled with its name; `## name` + the used range as a table (first non-empty row as header, cached formula values, ISO dates, `[h]:mm:ss` durations, 15 significant digits); hidden sheets kept with `extra.visibility`, chart/dialog/macro sheets as heading-only pages with `extra.sheet_type` | anchored pictures on their sheet; ODS pictures (no anchors in calamine) without a page |
 | `Csv` | csv, tsv | none: one `PageUnit::Whole` table. Delimiter: configured, tab for TSV, else detected among `,` `;` tab `|` (consistent field count over the first 20 records, most fields wins); encoding as `Text` | no |

@@ -23,10 +23,10 @@ csv = "1"
 # Only with the `docling` feature. `pdf` is the model pipeline; no network, audio or video.
 docling = { version = "2.114.0", default-features = false, features = ["pdf"] }
 futures = "0.3"
-htmd = "0.8"
 ignore = "0.4"
 lopdf = "0.48"
 mime_guess = "2"
+mkconvert = { version = "4.1", default-features = false, features = ["html"] }
 pdf-inspector = { version = "1.27", default-features = false }
 pdf_oxide = "0.3.78"
 pulldown-cmark = { version = "0.13", default-features = false }

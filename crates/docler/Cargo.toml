@@ -18,7 +18,7 @@ render = ["unpdf", "unpdf/raster", "unpdf/standard-fonts"]
 pdf-oxide = ["dep:pdf_oxide"]
 pdf-inspector = ["dep:pdf-inspector"]
 undoc = ["dep:undoc"]
-html = ["dep:htmd", "dep:encoding_rs"]
+html = ["dep:mkconvert", "dep:encoding_rs"]
 text = ["dep:encoding_rs"]
 calamine = ["dep:calamine"]
 csv = ["dep:csv", "dep:encoding_rs"]
@@ -50,10 +50,10 @@ csv = { workspace = true, optional = true }
 docling = { workspace = true, optional = true }
 encoding_rs = { workspace = true, optional = true }
 futures.workspace = true
-htmd = { workspace = true, optional = true }
 ignore.workspace = true
 lopdf.workspace = true
 mime_guess.workspace = true
+mkconvert = { workspace = true, optional = true }
 pdf-inspector = { workspace = true, optional = true }
 pdf_oxide = { workspace = true, optional = true }
 pulldown-cmark.workspace = true

@@ -335,6 +335,22 @@ async fn html_honors_declared_legacy_charsets_and_xhtml() {
     assert!(matches!(err, Error::Unsupported { .. }), "{err:?}");
 }
 
+/// Icons have a `<title>`, too.
+#[cfg(feature = "html")]
+#[tokio::test]
+async fn html_title_is_not_that_of_an_icon() {
+    let src = Source::from_bytes(
+        b"<body><svg><title>Menu</title></svg><h1>Hi</h1><ul><li>a</li></ul><hr></body>".to_vec(),
+        "text/html",
+    );
+    let doc = convert(&docler::Html, src, &Request::default())
+        .await
+        .unwrap();
+    assert_eq!(doc.metadata.title, None);
+    let md = &doc.pages[0].markdown;
+    assert!(md.ends_with("# Hi\n\n*   a\n\n* * *"), "{md:?}");
+}
+
 #[cfg(feature = "text")]
 #[tokio::test]
 async fn text_passes_markdown_and_plain_text_through() {
