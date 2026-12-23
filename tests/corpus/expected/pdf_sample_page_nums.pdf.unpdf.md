@@ -215,7 +215,7 @@ support Request from
 
 Software developer support
 
-### Figure 6.4: Incident Management with human-driven and system-driven pools
+## Figure 6.4: Incident Management with human-driven and system-driven pools
 
 If we imagine we are realizing a project for automating the incident management process, we could now decide which 
 

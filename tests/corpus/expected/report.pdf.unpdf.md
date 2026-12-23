@@ -29,16 +29,16 @@ The field team visited **twelve sites** in the third quarter. Two sites were *cl
 
 <!-- docler:page_break {"next_page":2} -->
 
-## Configuration
+### Configuration
 
 The sensors read their settings from a small file:
 
-### \[sensor\]
+#### \[sensor\]
 
 interval = 30 unit = "cm"
 
 Measurements below 5 cm are treated as noise and dropped.
 
-# Outlook
+## Outlook
 
 Next quarter focuses on the south basin. Special characters: Größe, naïve, café, 15 °C, ≤ 3 m, € 20, “quoted”, em — dash.
