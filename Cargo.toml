@@ -44,4 +44,4 @@ tower-http = { version = "0.7", features = ["cors", "limit", "trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 undoc = { version = "0.32", default-features = false, features = ["docx", "xlsx", "pptx", "doc", "xls", "ppt", "codepages"] }
-unpdf = { version = "0.58", default-features = false }
+unpdf = { version = "0.59", default-features = false }
