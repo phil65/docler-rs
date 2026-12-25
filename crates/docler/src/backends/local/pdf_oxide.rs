@@ -5,6 +5,7 @@ use bytes::Bytes;
 use pdf_oxide::PdfDocument;
 use pdf_oxide::converters::ConversionOptions;
 use pdf_oxide::extractors::{ImageData, PdfImage};
+use pulldown_cmark::{Event, Parser, Tag};
 use secrecy::ExposeSecret as _;
 
 use crate::converter::{
@@ -95,9 +96,10 @@ fn convert_blocking(
     let mut next_image_idx: usize = 0;
 
     for (page_num, page_index) in page_numbers {
-        let mut markdown = doc
+        let markdown = doc
             .to_markdown(page_index, &options)
             .map_err(map_pdf_oxide_error)?;
+        let mut markdown = escape_images(&markdown);
 
         if extract_images {
             match doc.extract_images(page_index) {
@@ -167,6 +169,21 @@ fn convert_blocking(
         page_count: Some(page_count),
         ..RawDocument::default()
     })
+}
+
+/// Escape what reads as an image in Markdown made from text alone, such as a page about Markdown.
+fn escape_images(markdown: &str) -> String {
+    let mut out = String::with_capacity(markdown.len());
+    let mut cursor = 0;
+    for (event, range) in Parser::new(markdown).into_offset_iter() {
+        if matches!(event, Event::Start(Tag::Image { .. })) {
+            out.push_str(&markdown[cursor..range.start]);
+            out.push('\\');
+            cursor = range.start;
+        }
+    }
+    out.push_str(&markdown[cursor..]);
+    out
 }
 
 fn encode_pdf_image(img: &PdfImage) -> Option<(&'static str, Bytes)> {
@@ -251,5 +268,59 @@ pub(super) fn map_error(err: pdf_oxide::Error, converter: &str) -> Error {
             converter: converter.to_owned(),
             message: other.to_string(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lopdf::{Stream, dictionary};
+
+    use super::*;
+    use crate::convert;
+    use crate::markdown::extract_internal_image_targets;
+
+    #[tokio::test]
+    async fn a_page_about_markdown_converts() {
+        let mut pdf = lopdf::Document::with_version("1.5");
+        let text = br"BT /F1 12 Tf 72 700 Td (see ![shot]\(shot.png\) here) Tj ET";
+        let content = pdf.add_object(Stream::new(dictionary! {}, text.to_vec()));
+        let font = dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+        };
+        let pages = pdf.new_object_id();
+        let page = pdf.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+            "Contents" => content,
+        });
+        let tree = dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 };
+        pdf.objects.insert(pages, tree.into());
+        let catalog = pdf.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        pdf.trailer.set("Root", catalog);
+        let mut data = Vec::new();
+        pdf.save_to(&mut data).unwrap();
+
+        let src = Source::from_bytes(data, PDF_MIME);
+        let doc = convert(&PdfOxide, src, &Request::default()).await.unwrap();
+        assert_eq!(
+            doc.pages[0].markdown.trim_end(),
+            r"see \![shot](shot.png) here"
+        );
+    }
+
+    #[test]
+    fn image_syntax_in_text_is_no_image() {
+        for (text, expected) in [
+            ("see ![shot](shot.png) here", r"see \![shot](shot.png) here"),
+            ("![a ![b](b.png)](c.png)", r"\![a \![b](b.png)](c.png)"),
+            ("![a][ref]\n\n[ref]: a.png", "\\![a][ref]\n\n[ref]: a.png"),
+            ("`![a](a.png)` wow! [b](c)", "`![a](a.png)` wow! [b](c)"),
+        ] {
+            let escaped = escape_images(text);
+            assert_eq!(escaped, expected);
+            assert!(extract_internal_image_targets(&escaped).is_empty());
+        }
     }
 }
