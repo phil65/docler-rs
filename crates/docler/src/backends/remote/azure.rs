@@ -443,7 +443,8 @@ fn extract_result_id(operation_location: &str) -> Option<String> {
 }
 
 /// Split Azure markdown content on `<!-- PageBreak -->` comments (tolerating optional whitespace
-/// around `PageBreak`).
+/// around `PageBreak`). A `<!--` in the text of the document may never be closed, so it doesn't
+/// hide the page breaks after it.
 fn split_page_breaks(content: &str) -> Vec<&str> {
     let mut chunks = Vec::new();
     let mut chunk_start = 0;
@@ -463,7 +464,7 @@ fn split_page_breaks(content: &str) -> Vec<&str> {
             chunk_start = close + 3;
             search_from = chunk_start;
         } else {
-            search_from = close + 3;
+            search_from = after_open;
         }
     }
 
@@ -471,9 +472,10 @@ fn split_page_breaks(content: &str) -> Vec<&str> {
     chunks
 }
 
-/// Replace the first `<figure>...</figure>` block in `markdown` with `replacement`.
-/// Returns `true` if a block was replaced.
-fn replace_first_figure_block(markdown: &mut String, replacement: &str) -> bool {
+/// Replace the tags of the first `<figure>...</figure>` block in `markdown` with the reference to
+/// its image. The caption and the text Azure read in the picture stay, after the reference.
+/// Returns `true` if there was a block.
+fn replace_first_figure_block(markdown: &mut String, img_ref: &str) -> bool {
     let Some(start) = markdown.find("<figure>") else {
         return false;
     };
@@ -481,8 +483,18 @@ fn replace_first_figure_block(markdown: &mut String, replacement: &str) -> bool 
     let Some(rel_end) = markdown[after_open..].find("</figure>") else {
         return false;
     };
+    let block = &markdown[after_open..after_open + rel_end];
+    let text = block
+        .replace("<figcaption>", "")
+        .replace("</figcaption>", "");
+    let paragraphs = text.split("\n\n").map(|part| part.trim_matches('\n'));
+    let mut replacement = img_ref.to_owned();
+    for paragraph in paragraphs.filter(|part| !part.trim().is_empty()) {
+        replacement.push_str("\n\n");
+        replacement.push_str(paragraph);
+    }
     let end = after_open + rel_end + "</figure>".len();
-    markdown.replace_range(start..end, replacement);
+    markdown.replace_range(start..end, &replacement);
     true
 }
 
@@ -716,6 +728,40 @@ mod tests {
                 .contains("![img-0](img-0.png)")
         );
         assert!(!raw_with_img.pages[0].markdown.contains("<figure>"));
+        // The text in the picture is not lost
+        assert!(raw_with_img.pages[0].markdown.contains("Column 3"));
+    }
+
+    #[test]
+    fn figures_keep_their_caption_and_text() {
+        let mut markdown = "Before\n\n<figure>\n<figcaption>\n\nFigure 1: Approval\n\n</figcaption>\n\n\
+                            Request received\n\n<table>\n<tr><td>a</td></tr>\n</table>\n\n</figure>\n\n\
+                            Between\n\n<figure>\n</figure>"
+            .to_owned();
+        assert!(replace_first_figure_block(&mut markdown, "![a](a.png)"));
+        assert!(replace_first_figure_block(&mut markdown, "![b](b.png)"));
+        assert!(!replace_first_figure_block(&mut markdown, "![c](c.png)"));
+        assert_eq!(
+            markdown,
+            "Before\n\n![a](a.png)\n\nFigure 1: Approval\n\nRequest received\n\n\
+             <table>\n<tr><td>a</td></tr>\n</table>\n\nBetween\n\n![b](b.png)"
+        );
+    }
+
+    #[test]
+    fn page_breaks_after_an_open_comment() {
+        for (content, pages) in [
+            (
+                "a <!-- b\n\n<!-- PageBreak -->\n\nc<!--PageBreak-->d <!--",
+                vec!["a <!-- b\n\n", "\n\nc", "d <!--"],
+            ),
+            (
+                "a <!-- PageFooter=\"x\" --> b <!-- PageBreak -->",
+                vec!["a <!-- PageFooter=\"x\" --> b ", ""],
+            ),
+        ] {
+            assert_eq!(split_page_breaks(content), pages);
+        }
     }
 
     #[tokio::test]
