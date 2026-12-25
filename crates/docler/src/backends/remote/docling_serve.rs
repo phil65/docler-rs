@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::path::Path;
 
 use async_trait::async_trait;
@@ -45,6 +46,9 @@ const SUPPORTED_MIMES: &[&str] = &[
 /// Uses [`Selection::None`] and [`Numbering::Sequential`] for PDFs so the `docler` pipeline
 /// slices arbitrary (including disjoint, e.g. `"1,3,5"`) page selections locally with `lopdf`
 /// before uploading; `docling-serve`'s native `page_range` only supports a single contiguous span.
+///
+/// Asks for docling's JSON besides the Markdown: page breaks are only between pages with content,
+/// and the JSON tells which pages those are.
 #[derive(Debug, Clone)]
 pub struct DoclingServe {
     endpoint: String,
@@ -184,6 +188,7 @@ impl Converter for DoclingServe {
             let mut form = Form::new()
                 .part("files", file_part)
                 .text("to_formats", "md")
+                .text("to_formats", "json")
                 .text("do_ocr", self.do_ocr.to_string())
                 .text("do_table_structure", self.do_table_structure.to_string())
                 .text("image_export_mode", image_export_mode.to_owned())
@@ -225,7 +230,8 @@ impl Converter for DoclingServe {
             });
         }
 
-        let md_content = parsed.document.and_then(|d| d.md_content).ok_or_else(|| {
+        let document = parsed.document.unwrap_or_default();
+        let md_content = document.md_content.ok_or_else(|| {
             let detail = format_errors(&parsed.errors);
             let message = if detail.is_empty() {
                 "response missing `document.md_content`".to_owned()
@@ -238,21 +244,17 @@ impl Converter for DoclingServe {
             }
         })?;
 
-        let mut pages = Vec::new();
+        let chunks: Vec<&str> = md_content.split(PAGE_BREAK_PLACEHOLDER).collect();
+        let (numbers, page_count) = number_chunks(chunks.len(), document.json_content.as_ref())?;
         let mut images = Vec::new();
-
-        for (idx, chunk) in md_content.split(PAGE_BREAK_PLACEHOLDER).enumerate() {
-            let page_num = u32::try_from(idx + 1).map_err(|_| Error::Backend {
-                converter: CONVERTER_NAME.to_owned(),
-                message: "page count exceeds u32::MAX".to_owned(),
-            })?;
+        let mut pages: Vec<RawPage> = (1..=page_count).map(|n| RawPage::new(n, "")).collect();
+        for (chunk, number) in chunks.into_iter().zip(numbers) {
             let trimmed = chunk.trim();
-            let markdown = if req.images {
-                extract_data_uri_images(trimmed, page_num, &mut images)
+            pages[number as usize - 1].markdown = if req.images {
+                extract_data_uri_images(trimmed, number, &mut images)
             } else {
                 trimmed.to_owned()
             };
-            pages.push(RawPage::new(page_num, markdown));
         }
 
         let mut extra = Map::new();
@@ -265,11 +267,10 @@ impl Converter for DoclingServe {
             extra.insert("processing_time".to_owned(), Value::from(processing_time));
         }
 
-        let page_count = u32::try_from(pages.len()).ok();
         Ok(RawDocument {
             pages,
             images,
-            page_count,
+            page_count: Some(page_count),
             extra,
             ..RawDocument::default()
         })
@@ -290,10 +291,79 @@ struct ConvertResponse {
     timings: Option<Map<String, Value>>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 struct ConvertDocument {
     #[serde(default)]
     md_content: Option<String>,
+    /// A `DoclingDocument`.
+    #[serde(default)]
+    json_content: Option<Value>,
+}
+
+/// Page of each of the `count` parts of the Markdown, and the number of pages. Without a
+/// `document`, or for one without pages (HTML, docx), the parts are numbered from 1.
+fn number_chunks(count: usize, document: Option<&Value>) -> Result<(Vec<u32>, u32)> {
+    let error = |message: String| Error::Contract {
+        converter: CONVERTER_NAME.to_owned(),
+        message,
+    };
+    let mut numbers = document.map(pages_with_breaks).unwrap_or_default();
+    if document.is_none() || (numbers.is_empty() && count == 1) {
+        let count = u32::try_from(count).map_err(|e| error(e.to_string()))?;
+        numbers = (1..=count).collect();
+    }
+    if numbers.len() != count {
+        return Err(error(format!(
+            "the Markdown has {count} parts, but content starts on the pages {numbers:?}"
+        )));
+    }
+    let listed = document.and_then(|d| d.get("pages")?.as_object());
+    let last_listed = listed.and_then(|pages| pages.keys().filter_map(|n| n.parse().ok()).max());
+    let page_count = numbers.last().copied().max(last_listed).unwrap_or(1);
+    Ok((numbers, page_count))
+}
+
+/// The pages of a `DoclingDocument` that start with a page break in its Markdown, and the first
+/// one with content.
+///
+/// docling goes through the items in reading order and writes a break before an item that is on
+/// a later page than all before it. So pages without items have no break.
+fn pages_with_breaks(document: &Value) -> Vec<u32> {
+    let mut pages: Vec<u32> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut references = vec!["#/body"];
+    while let Some(reference) = references.pop() {
+        let item = reference
+            .strip_prefix('#')
+            .and_then(|p| document.pointer(p));
+        let Some(item) = item.filter(|_| seen.insert(reference)) else {
+            continue;
+        };
+        let refs = |key: &str| {
+            let list = item.get(key).and_then(Value::as_array);
+            let refs = list.into_iter().flatten();
+            refs.filter_map(|r| r.get("$ref")?.as_str())
+        };
+
+        // Page headers and footers are in another layer, which is not in the Markdown
+        let in_body = item.get("content_layer").is_none_or(|l| l == "body");
+        let page = item.pointer("/prov/0/page_no").and_then(Value::as_u64);
+        if let Some(page) = page.and_then(|n| u32::try_from(n).ok())
+            && in_body
+            && page > pages.last().copied().unwrap_or(0)
+        {
+            pages.push(page);
+        }
+
+        // Nor is the text in pictures, except for their captions
+        let captions: Option<HashSet<&str>> = reference
+            .starts_with("#/pictures/")
+            .then(|| refs("captions").collect());
+        let mut children: Vec<&str> = refs("children").collect();
+        children.retain(|child| captions.as_ref().is_none_or(|c| c.contains(child)));
+        references.extend(children.into_iter().rev());
+    }
+    pages
 }
 
 fn upload_filename(source_name: Option<&str>, mime_type: &str) -> String {
@@ -515,6 +585,104 @@ mod tests {
         assert_eq!(doc.pages[1].markdown, "Third page text ![img-0](img-0.png)");
         assert_eq!(doc.images.len(), 1);
         assert_eq!(doc.images[0].page, Some(3));
+    }
+
+    /// A `DoclingDocument` with one text on each of `pages`, of `page_count` in the file.
+    fn docling_document(pages: &[u32], page_count: u32) -> Value {
+        let texts: Vec<Value> = pages
+            .iter()
+            .map(|page| json!({"content_layer": "body", "prov": [{"page_no": page}]}))
+            .collect();
+        let children: Vec<Value> = (0..texts.len())
+            .map(|index| json!({"$ref": format!("#/texts/{index}")}))
+            .collect();
+        let listed = (1..=page_count).map(|n| (n.to_string(), json!({"page_no": n})));
+        json!({
+            "body": {"children": children},
+            "texts": texts,
+            "pages": listed.collect::<Map<_, _>>(),
+        })
+    }
+
+    #[tokio::test]
+    async fn blank_pages_keep_their_number() {
+        for (with_text, expected) in [
+            (vec![1, 3], ["A", "", "B"]),
+            (vec![2, 3], ["", "A", "B"]),
+            (vec![1, 2], ["A", "B", ""]),
+        ] {
+            let server = MockServer::start().await;
+            Mock::given(method("POST"))
+                .and(path(CONVERT_FILE_PATH))
+                .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                    "status": "success",
+                    "document": {
+                        "md_content": format!("A\n\n{PAGE_BREAK_PLACEHOLDER}\n\nB"),
+                        "json_content": docling_document(&with_text, 3),
+                    },
+                })))
+                .mount(&server)
+                .await;
+            let conv = DoclingServe::new(server.uri()).with_retry(no_retry());
+            let src = Source::from_bytes(fixture("pdf_sample_page_nums.pdf"), PDF_MIME);
+            for req in [Request::default(), Request::pages("1-3").unwrap()] {
+                let doc = convert(&conv, src.clone(), &req).await.unwrap();
+                let pages: Vec<&str> = doc.pages.iter().map(|p| p.markdown.as_str()).collect();
+                assert_eq!(pages, expected);
+                assert_eq!(doc.pages[2].number, 3);
+            }
+            let requests = server.received_requests().await.unwrap();
+            let body = String::from_utf8_lossy(&requests[0].body);
+            for format in ["md", "json"] {
+                assert!(body.contains(&format!("name=\"to_formats\"\r\n\r\n{format}\r\n")));
+            }
+        }
+    }
+
+    #[test]
+    fn page_breaks_follow_docling() {
+        // A header on page 1, a list from page 2 to 4 after a picture with a caption, and text
+        // inside a picture. An item that goes back to an earlier page has no break
+        let on = |page: u32| json!([{"page_no": page}]);
+        let document = json!({
+            "body": {"content_layer": "body", "children": [
+                {"$ref": "#/texts/0"}, {"$ref": "#/pictures/0"}, {"$ref": "#/groups/0"},
+                {"$ref": "#/texts/5"}, {"$ref": "#/texts/6"},
+            ]},
+            "texts": [
+                {"content_layer": "furniture", "prov": on(1)},
+                {"content_layer": "body", "prov": on(2)},
+                {"content_layer": "body", "prov": on(7)},
+                {"content_layer": "body", "prov": on(2)},
+                {"content_layer": "body", "prov": on(4)},
+                {"content_layer": "body", "prov": on(3)},
+                {"content_layer": "body", "prov": on(6)},
+            ],
+            "pictures": [{
+                "content_layer": "body", "prov": on(2),
+                "captions": [{"$ref": "#/texts/1"}],
+                "children": [{"$ref": "#/texts/1"}, {"$ref": "#/texts/2"}],
+            }],
+            "groups": [{
+                "content_layer": "body",
+                "children": [{"$ref": "#/texts/3"}, {"$ref": "#/texts/4"}],
+            }],
+            "pages": {"1": {}, "2": {}, "3": {}, "4": {}, "5": {}, "6": {}, "7": {}, "10": {}},
+        });
+        assert_eq!(pages_with_breaks(&document), [2, 4, 6]);
+        assert_eq!(
+            number_chunks(3, Some(&document)).unwrap(),
+            (vec![2, 4, 6], 10)
+        );
+        assert!(matches!(
+            number_chunks(2, Some(&document)),
+            Err(Error::Contract { .. })
+        ));
+
+        // Without pages, and without the JSON
+        let html = json!({"body": {"children": []}, "pages": {}});
+        assert_eq!(number_chunks(1, Some(&html)).unwrap(), (vec![1], 1));
+        assert_eq!(number_chunks(2, None).unwrap(), (vec![1, 2], 2));
     }
 
     #[tokio::test]
