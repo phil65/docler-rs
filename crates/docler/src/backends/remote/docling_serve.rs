@@ -320,8 +320,21 @@ struct ConvertResponse {
 struct ConvertDocument {
     #[serde(default)]
     md_content: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "docling_document")]
     json_content: Option<DoclingDocument>,
+}
+
+/// `None` if the JSON has another shape: that is no reason to lose the Markdown. The pages are
+/// only counted then, and for a PDF the pipeline refuses another number than it has.
+fn docling_document<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Option<DoclingDocument>, D::Error> {
+    let document = Option::<Value>::deserialize(deserializer)?.map(serde_json::from_value);
+    Ok(document.and_then(|document| {
+        document
+            .inspect_err(|error| tracing::warn!(%error, "unknown shape of docling's JSON"))
+            .ok()
+    }))
 }
 
 /// What the page numbers need of docling's JSON: all of it is 20 times the Markdown.
@@ -430,7 +443,7 @@ fn number_chunks(count: usize, document: Option<&DoclingDocument>) -> Result<(Ve
         if document.pages.is_empty() || (numbers.is_empty() && count == 1) {
             let count = u32::try_from(count).map_err(|e| error(e.to_string()))?;
             numbers = (1..=count).collect();
-        } else if document.pages.len() == count {
+        } else if document.pages.len() == count && !document.pages.contains_key(&0) {
             numbers = document.pages.keys().copied().collect();
         } else {
             return Err(error(format!(
@@ -790,6 +803,32 @@ mod tests {
         let blank = parse(docling_document(&[], 3));
         assert_eq!(number_chunks(1, Some(&blank)).unwrap(), (vec![1], 3));
         assert_eq!(number_chunks(2, None).unwrap(), (vec![1, 2], 2));
+    }
+
+    #[test]
+    fn another_shape_of_the_json_keeps_the_markdown() {
+        let good = docling_document(&[1, 2], 2);
+        let mut bad = vec![json!("text"), json!({"pages": {"a": {}}})];
+        for change in [
+            json!({"groups": null}),
+            json!({"texts": [{"prov": null}, {"prov": [{"bbox": {}}]}]}),
+            json!({"body": {"children": [{"cref": "#/texts/0"}]}}),
+        ] {
+            let mut document = good.clone();
+            for (key, value) in change.as_object().unwrap() {
+                document[key] = value.clone();
+            }
+            bad.push(document);
+        }
+        for json in bad {
+            let json = json!({"md_content": "A", "json_content": json});
+            let document: ConvertDocument = serde_json::from_str(&json.to_string()).unwrap();
+            assert_eq!(document.md_content.as_deref(), Some("A"));
+            assert!(document.json_content.is_none(), "{json}");
+        }
+        let zero = json!({"pages": {"0": {}, "1": {}}});
+        let zero = serde_json::from_value(zero).unwrap();
+        assert!(number_chunks(2, Some(&zero)).is_err());
     }
 
     #[tokio::test]
