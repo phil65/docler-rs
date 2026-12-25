@@ -2,6 +2,7 @@
 //! script ([`main_from_args`]).
 
 use std::collections::HashSet;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -245,10 +246,7 @@ async fn run(cli: Cli) -> Result<(), String> {
         Command::Info { path, password } => run_info(&path, password.as_deref()).await,
         Command::Convert(args) => run_convert(args).await,
         Command::Render(args) => run_render(&args),
-        Command::Converters => {
-            run_converters();
-            Ok(())
-        }
+        Command::Converters => run_converters(),
         Command::Schema => run_schema(),
         #[cfg(feature = "docling")]
         Command::Models {
@@ -272,17 +270,17 @@ async fn run(cli: Cli) -> Result<(), String> {
 
 async fn run_info(path: &Path, password: Option<&str>) -> Result<(), String> {
     let src = Source::from_path(path).map_err(|e| e.to_string())?;
-    println!("MIME: {}", src.mime_type);
-    println!("Size: {} bytes", src.data.len());
+    print_line(format_args!("MIME: {}", src.mime_type))?;
+    print_line(format_args!("Size: {} bytes", src.data.len()))?;
     if src.mime_type == "application/pdf" {
         let info = pdf::inspect_pdf(&src.data, password).map_err(|e| e.to_string())?;
-        println!("Pages: {}", info.page_count);
-        println!("Encrypted: {}", info.is_encrypted);
+        print_line(format_args!("Pages: {}", info.page_count))?;
+        print_line(format_args!("Encrypted: {}", info.is_encrypted))?;
         if let Some(title) = info.title {
-            println!("Title: {title}");
+            print_line(format_args!("Title: {title}"))?;
         }
         if let Some(author) = info.author {
-            println!("Author: {author}");
+            print_line(format_args!("Author: {author}"))?;
         }
 
         let pdf_bytes = if info.is_encrypted {
@@ -304,9 +302,9 @@ async fn run_info(path: &Path, password: Option<&str>) -> Result<(), String> {
             })
             .collect();
         if ocr_pages.is_empty() {
-            println!("Needs OCR: none");
+            print_line(format_args!("Needs OCR: none"))?;
         } else {
-            println!("Needs OCR: {}", ocr_pages.join(", "));
+            print_line(format_args!("Needs OCR: {}", ocr_pages.join(", ")))?;
         }
     }
     Ok(())
@@ -469,7 +467,7 @@ fn run_render(args: &RenderArgs) -> Result<(), String> {
     for image in images {
         let path = args.output_dir.join(format!("{stem}-p{}.png", image.page));
         std::fs::write(&path, &image.data).map_err(|e| format!("{}: {e}", path.display()))?;
-        println!("{}", path.display());
+        print_line(format_args!("{}", path.display()))?;
         if !image.missing.is_empty() {
             let missing = image.missing.join(", ");
             eprintln!("Warning: page {}: could not paint {missing}", image.page);
@@ -522,7 +520,7 @@ struct ConverterRow {
     mimes: String,
 }
 
-fn run_converters() {
+fn run_converters() -> Result<(), String> {
     let rows: Vec<ConverterRow> = docler::builtin_converters()
         .into_iter()
         .map(|info| ConverterRow {
@@ -561,30 +559,75 @@ fn run_converters() {
         .unwrap_or(0)
         .max("PRICE/PAGE".len());
 
-    println!(
+    print_line(format_args!(
         "{:<w_name$}  {:<w_kind$}  {:<w_images$}  {:<w_price$}  MIME TYPES",
         "CONVERTER", "KIND", "IMAGES", "PRICE/PAGE",
-    );
+    ))?;
     for row in &rows {
-        println!(
+        print_line(format_args!(
             "{:<w_name$}  {:<w_kind$}  {:<w_images$}  {:<w_price$}  {}",
             row.name, row.kind, row.images, row.price, row.mimes,
-        );
+        ))?;
     }
+    Ok(())
 }
 
 fn run_schema() -> Result<(), String> {
     let schema = ConverterConfig::json_schema();
     let text = serde_json::to_string_pretty(&schema).map_err(|e| e.to_string())?;
-    println!("{text}");
-    Ok(())
+    print_line(format_args!("{text}"))
+}
+
+/// Write a line to standard output.
+fn print_line(line: std::fmt::Arguments<'_>) -> Result<(), String> {
+    write_line(std::io::stdout().lock(), line)
+}
+
+/// `println!` panics if it can't write. That whoever reads the output has enough of it, as in
+/// `| head`, is no error.
+fn write_line(mut out: impl Write, line: std::fmt::Arguments<'_>) -> Result<(), String> {
+    match writeln!(out, "{line}").and_then(|()| out.flush()) {
+        Err(e) if e.kind() != ErrorKind::BrokenPipe => {
+            Err(format!("can't write to standard output: {e}"))
+        }
+        _ => Ok(()),
+    }
 }
 
 fn write_output(output: Option<PathBuf>, content: &str) -> Result<(), String> {
     if let Some(path) = output {
-        std::fs::write(&path, content).map_err(|e| e.to_string())?;
+        std::fs::write(&path, content).map_err(|e| e.to_string())
     } else {
-        println!("{content}");
+        print_line(format_args!("{content}"))
     }
-    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Broken(ErrorKind);
+
+    impl Write for Broken {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(self.0.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn output_that_nobody_reads_is_no_error() {
+        let mut out = Vec::new();
+        write_line(&mut out, format_args!("{}", 1)).unwrap();
+        assert_eq!(out, b"1\n");
+        assert_eq!(
+            write_line(Broken(ErrorKind::BrokenPipe), format_args!("a")),
+            Ok(())
+        );
+        let full = write_line(Broken(ErrorKind::StorageFull), format_args!("a"));
+        assert!(full.unwrap_err().contains("standard output"));
+    }
 }
