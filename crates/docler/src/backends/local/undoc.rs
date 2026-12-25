@@ -258,7 +258,8 @@ fn split_word_sections(sections: Vec<Section>) -> Result<Vec<PageSection>> {
                     let mut chunk_runs = Vec::new();
                     for mut run in runs {
                         let breaks = std::mem::take(&mut run.page_break);
-                        if !run.text.is_empty() {
+                        // A reference to a footnote has no text
+                        if !run.text.is_empty() || run.note.is_some() {
                             chunk_runs.push(run);
                         }
                         if breaks {
@@ -585,6 +586,38 @@ mod tests {
             raw.pages[2].markdown
         );
         assert!(!raw.pages[1].markdown.contains("An endnote"));
+    }
+
+    #[test]
+    fn docx_footnote_references_stay_in_paragraphs_with_page_breaks() {
+        let mut doc = UndocDocument::new();
+        doc.format = FormatType::Docx;
+        // Word puts the page break of Ctrl+Enter into the paragraph, after the reference
+        let mut first = Paragraph::with_text("Page one text");
+        let mut reference = undoc::TextRun::note_reference("1");
+        reference.page_break = true;
+        first.add_run(reference);
+        first.add_run(undoc::TextRun::plain("Page two text"));
+        first.add_run(undoc::TextRun::note_reference("2"));
+        let mut sec = Section::new(0);
+        sec.add_paragraph(first);
+        for (label, text) in [("1", "First footnote"), ("2", "Second footnote")] {
+            sec.add_block(Block::Note {
+                label: label.to_owned(),
+                content: vec![Paragraph::with_text(text)],
+            });
+        }
+        doc.add_section(sec);
+
+        let raw = convert_document(doc, true).unwrap();
+        let pages: Vec<&str> = raw.pages.iter().map(|p| p.markdown.as_str()).collect();
+        assert_eq!(
+            pages,
+            [
+                "Page one text[^1]\n\n[^1]: First footnote",
+                "Page two text[^2]\n\n[^2]: Second footnote",
+            ]
+        );
     }
 
     #[test]
