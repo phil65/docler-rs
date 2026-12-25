@@ -218,7 +218,8 @@ let doc = docler::convert(&converter, Source::from_path("a.pdf")?, &Request::pag
 5. Call `convert_raw`.
 6. **Renumber** to source pages, from two independent facts:
    - `Numbering::Sequential` → the i-th returned page is the i-th page that was *sent*: the
-     resolved list, whether the backend selected natively or the pipeline sliced.
+     resolved list, whether the backend selected natively or the pipeline sliced, or all pages of
+     the PDF. Another number of pages is an `Error::Contract`.
    - `Numbering::Source` → the number is real in the input the backend got: unchanged with native
      selection, mapped through the slice list when the pipeline sliced.
 
