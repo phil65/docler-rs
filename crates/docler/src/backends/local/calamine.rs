@@ -15,6 +15,7 @@ use crate::converter::{
     Capabilities, Converter, Numbering, Request, Selection, Source, strip_mime_params,
 };
 use crate::error::{Error, Result};
+use crate::markdown::escape_internal_images;
 use crate::model::{Image, PageUnit, RawDocument, RawPage};
 
 const CONVERTER_NAME: &str = "calamine";
@@ -166,7 +167,7 @@ fn convert_blocking(data: Bytes, extract_images: bool) -> Result<RawDocument> {
             let table = render_table(&rows);
             if !table.is_empty() {
                 markdown.push_str("\n\n");
-                markdown.push_str(&table);
+                markdown.push_str(&escape_internal_images(table));
             }
         } else {
             page_extra.insert(

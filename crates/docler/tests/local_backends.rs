@@ -568,3 +568,20 @@ async fn csv_converts_to_one_table() {
     let doc = convert(&conv, tsv, &Request::default()).await.unwrap();
     assert_eq!(doc.pages[0].markdown, "| a | b |\n| --- | --- |\n| 1 | 2 |");
 }
+
+#[cfg(all(feature = "calamine", feature = "csv"))]
+#[tokio::test]
+async fn only_images_that_are_missing_are_escaped_in_cells() {
+    let csv = "see ![shot](shot.png)\n![logo](https://example.com/logo.png)\n\"vec![1, 2]\"\n";
+    let csv = Source::from_bytes(csv.as_bytes().to_vec(), "text/csv");
+    let xlsx = Source::from_path(fixture_path("sample_image_syntax.xlsx")).unwrap();
+    let table = r"| see \![shot](shot.png) |
+| --- |
+| ![logo](https://example.com/logo.png) |
+| vec![1, 2] |";
+    let req = Request::default();
+    let doc = convert(&docler::Csv::new(), csv, &req).await.unwrap();
+    assert_eq!(doc.pages[0].markdown, table);
+    let doc = convert(&docler::Calamine, xlsx, &req).await.unwrap();
+    assert_eq!(doc.pages[0].markdown, format!("## Notes\n\n{table}"));
+}

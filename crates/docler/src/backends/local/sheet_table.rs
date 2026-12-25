@@ -45,8 +45,6 @@ fn escape_cell(cell: &str) -> String {
         match c {
             '\\' => out.push_str("\\\\"),
             '|' => out.push_str("\\|"),
-            // Not an image: the file has none under this name
-            '!' if chars.peek() == Some(&'[') => out.push_str("\\!"),
             '\r' => {
                 if chars.peek() != Some(&'\n') {
                     out.push_str("<br>");
@@ -132,14 +130,6 @@ mod tests {
         assert_eq!(
             table,
             "| a\\|b | C:\\\\dir | line1<br>line2<br>line3 |\n| --- | --- | --- |"
-        );
-        let table = render_table(&rows(&[&[
-            "see ![shot](shot.png)!",
-            "[a](b.html) \\![c](d)",
-        ]]));
-        assert!(
-            table.starts_with(r"| see \![shot](shot.png)! | [a](b.html) \\\![c](d) |"),
-            "{table}"
         );
     }
 

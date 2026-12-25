@@ -5,14 +5,13 @@ use bytes::Bytes;
 use pdf_oxide::PdfDocument;
 use pdf_oxide::converters::ConversionOptions;
 use pdf_oxide::extractors::{ImageData, PdfImage};
-use pulldown_cmark::{Event, Parser, Tag};
 use secrecy::ExposeSecret as _;
 
 use crate::converter::{
     Capabilities, Converter, Numbering, Request, Selection, Source, strip_mime_params,
 };
 use crate::error::{Error, Result};
-use crate::markdown::create_image_reference;
+use crate::markdown::{create_image_reference, escape_internal_images};
 use crate::model::{Image, PageUnit, RawDocument, RawPage};
 
 const CONVERTER_NAME: &str = "pdf_oxide";
@@ -99,7 +98,7 @@ fn convert_blocking(
         let markdown = doc
             .to_markdown(page_index, &options)
             .map_err(map_pdf_oxide_error)?;
-        let mut markdown = escape_images(&markdown);
+        let mut markdown = escape_internal_images(markdown);
 
         if extract_images {
             match doc.extract_images(page_index) {
@@ -169,21 +168,6 @@ fn convert_blocking(
         page_count: Some(page_count),
         ..RawDocument::default()
     })
-}
-
-/// Escape what reads as an image in Markdown made from text alone, such as a page about Markdown.
-fn escape_images(markdown: &str) -> String {
-    let mut out = String::with_capacity(markdown.len());
-    let mut cursor = 0;
-    for (event, range) in Parser::new(markdown).into_offset_iter() {
-        if matches!(event, Event::Start(Tag::Image { .. })) {
-            out.push_str(&markdown[cursor..range.start]);
-            out.push('\\');
-            cursor = range.start;
-        }
-    }
-    out.push_str(&markdown[cursor..]);
-    out
 }
 
 fn encode_pdf_image(img: &PdfImage) -> Option<(&'static str, Bytes)> {
@@ -277,7 +261,6 @@ mod tests {
 
     use super::*;
     use crate::convert;
-    use crate::markdown::extract_internal_image_targets;
 
     #[tokio::test]
     async fn a_page_about_markdown_converts() {
@@ -308,19 +291,5 @@ mod tests {
             doc.pages[0].markdown.trim_end(),
             r"see \![shot](shot.png) here"
         );
-    }
-
-    #[test]
-    fn image_syntax_in_text_is_no_image() {
-        for (text, expected) in [
-            ("see ![shot](shot.png) here", r"see \![shot](shot.png) here"),
-            ("![a ![b](b.png)](c.png)", r"\![a \![b](b.png)](c.png)"),
-            ("![a][ref]\n\n[ref]: a.png", "\\![a][ref]\n\n[ref]: a.png"),
-            ("`![a](a.png)` wow! [b](c)", "`![a](a.png)` wow! [b](c)"),
-        ] {
-            let escaped = escape_images(text);
-            assert_eq!(escaped, expected);
-            assert!(extract_internal_image_targets(&escaped).is_empty());
-        }
     }
 }
