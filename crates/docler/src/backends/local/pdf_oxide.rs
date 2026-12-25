@@ -11,7 +11,7 @@ use crate::converter::{
     Capabilities, Converter, Numbering, Request, Selection, Source, strip_mime_params,
 };
 use crate::error::{Error, Result};
-use crate::markdown::create_image_reference;
+use crate::markdown::{create_image_reference, escape_internal_images};
 use crate::model::{Image, PageUnit, RawDocument, RawPage};
 
 const CONVERTER_NAME: &str = "pdf_oxide";
@@ -95,9 +95,10 @@ fn convert_blocking(
     let mut next_image_idx: usize = 0;
 
     for (page_num, page_index) in page_numbers {
-        let mut markdown = doc
+        let markdown = doc
             .to_markdown(page_index, &options)
             .map_err(map_pdf_oxide_error)?;
+        let mut markdown = escape_internal_images(markdown);
 
         if extract_images {
             match doc.extract_images(page_index) {
@@ -251,5 +252,44 @@ pub(super) fn map_error(err: pdf_oxide::Error, converter: &str) -> Error {
             converter: converter.to_owned(),
             message: other.to_string(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lopdf::{Stream, dictionary};
+
+    use super::*;
+    use crate::convert;
+
+    #[tokio::test]
+    async fn a_page_about_markdown_converts() {
+        let mut pdf = lopdf::Document::with_version("1.5");
+        let text = br"BT /F1 12 Tf 72 700 Td (see ![shot]\(shot.png\) here) Tj ET";
+        let content = pdf.add_object(Stream::new(dictionary! {}, text.to_vec()));
+        let font = dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+        };
+        let pages = pdf.new_object_id();
+        let page = pdf.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+            "Contents" => content,
+        });
+        let tree = dictionary! { "Type" => "Pages", "Kids" => vec![page.into()], "Count" => 1 };
+        pdf.objects.insert(pages, tree.into());
+        let catalog = pdf.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+        pdf.trailer.set("Root", catalog);
+        let mut data = Vec::new();
+        pdf.save_to(&mut data).unwrap();
+
+        let src = Source::from_bytes(data, PDF_MIME);
+        let doc = convert(&PdfOxide, src, &Request::default()).await.unwrap();
+        assert_eq!(
+            doc.pages[0].markdown.trim_end(),
+            r"see \![shot](shot.png) here"
+        );
     }
 }

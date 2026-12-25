@@ -64,11 +64,23 @@ pub(crate) fn localize_images_into(
             continue;
         };
         out.push_str(&markdown[cursor..image_ref.span.start]);
+        if replacement.starts_with('[') && ends_with_bang(&out) {
+            // Together they would be an image again
+            out.insert(out.len() - 1, '\\');
+        }
         out.push_str(&replacement);
         cursor = image_ref.span.end;
     }
     out.push_str(&markdown[cursor..]);
     out
+}
+
+/// Whether `markdown` ends with a `!` that is not escaped.
+fn ends_with_bang(markdown: &str) -> bool {
+    markdown.strip_suffix('!').is_some_and(|before| {
+        let backslashes = before.len() - before.trim_end_matches('\\').len();
+        backslashes.is_multiple_of(2)
+    })
 }
 
 /// The text replacing `image_ref`, or `None` to keep it unchanged.
@@ -317,6 +329,21 @@ mod tests {
         );
         assert!(out.images.is_empty());
         assert_contract_holds(&out);
+    }
+
+    #[test]
+    fn a_link_after_an_exclamation_mark_is_no_image() {
+        for (md, expected) in [
+            ("Wow!![logo](logo.png)", r"Wow\![logo](<logo.png>)"),
+            ("Wow! ![logo](logo.png)", "Wow! [logo](<logo.png>)"),
+            (r"Wow\!![logo](logo.png)", r"Wow\![logo](<logo.png>)"),
+            (r"Wow\\!![logo](logo.png)", r"Wow\\\![logo](<logo.png>)"),
+            ("!![a](a.png)!![b](b.png)", r"\![a](<a.png>)\![b](<b.png>)"),
+        ] {
+            let out = localize_images(md, 1, true);
+            assert_eq!(out.markdown, expected);
+            assert_contract_holds(&out);
+        }
     }
 
     #[test]

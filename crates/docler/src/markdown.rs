@@ -320,6 +320,28 @@ pub fn extract_internal_image_targets(markdown: &str) -> Vec<String> {
     targets
 }
 
+/// Escape what [`extract_internal_image_targets`] finds in Markdown made from text alone: a file
+/// about Markdown, for example. It has no pictures of these names. Images with a URL stay.
+#[cfg(any(feature = "calamine", feature = "csv", feature = "pdf-oxide"))]
+pub(crate) fn escape_internal_images(markdown: String) -> String {
+    if !markdown.contains("![") {
+        return markdown;
+    }
+    let mut out = String::with_capacity(markdown.len() + 1);
+    let mut cursor = 0;
+    for (event, range) in Parser::new(&markdown).into_offset_iter() {
+        if let Event::Start(Tag::Image { dest_url, .. }) = event
+            && !has_url_scheme(&dest_url)
+        {
+            out.push_str(&markdown[cursor..range.start]);
+            out.push('\\');
+            cursor = range.start;
+        }
+    }
+    out.push_str(&markdown[cursor..]);
+    out
+}
+
 /// RFC 3986 scheme check: `ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":"`.
 fn has_url_scheme(s: &str) -> bool {
     let Some((scheme, _)) = s.split_once(':') else {
@@ -477,5 +499,35 @@ Second internal: ![img-1](img-1.jpg)
 "#;
         let targets = extract_internal_image_targets(md);
         assert_eq!(targets, vec!["img-0.png", "img-1.jpg"]);
+    }
+
+    #[cfg(any(feature = "calamine", feature = "csv", feature = "pdf-oxide"))]
+    #[test]
+    fn internal_images_become_text() {
+        for (text, expected) in [
+            ("see ![shot](shot.png) here", r"see \![shot](shot.png) here"),
+            (r"\\![shot](shot.png)", r"\\\![shot](shot.png)"),
+            ("![a ![b](b.png)](c.png)", r"\![a \![b](b.png)](c.png)"),
+            ("![a][ref]\n\n[ref]: a.png", "\\![a][ref]\n\n[ref]: a.png"),
+            ("![]()", r"\![]()"),
+            // A URL inside, and a link that is one only without the image around it
+            (
+                "![a ![b](https://b.png)](c.png)",
+                r"\![a ![b](https://b.png)](c.png)",
+            ),
+            ("![a [b](c)](d.png)", r"\![a [b](c)](d.png)"),
+        ] {
+            let escaped = escape_internal_images(text.to_owned());
+            assert_eq!(escaped, expected);
+            assert!(extract_internal_image_targets(&escaped).is_empty());
+        }
+        for text in [
+            "![logo](https://example.com/logo.png)",
+            "![dot](data:image/png;base64,AAAA)",
+            "| vec![1, 2] | wow![1] | [a](b.html)! | \\![a](a.png) |",
+            "`![a](a.png)`",
+        ] {
+            assert_eq!(escape_internal_images(text.to_owned()), text);
+        }
     }
 }

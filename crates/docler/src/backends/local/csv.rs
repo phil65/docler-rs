@@ -9,6 +9,7 @@ use crate::converter::{
     Capabilities, Converter, Numbering, Request, Selection, Source, strip_mime_params,
 };
 use crate::error::{Error, Result};
+use crate::markdown::escape_internal_images;
 use crate::model::{PageUnit, RawDocument, RawPage};
 
 const CONVERTER_NAME: &str = "csv";
@@ -147,7 +148,7 @@ fn convert_blocking(
     extra.insert("encoding".to_owned(), Value::from(decoded.encoding));
     extra.insert("delimiter".to_owned(), Value::from(delimiter.name()));
     Ok(RawDocument {
-        pages: vec![RawPage::new(1, render_table(&rows))],
+        pages: vec![RawPage::new(1, escape_internal_images(render_table(&rows)))],
         page_count: Some(1),
         extra,
         ..RawDocument::default()
