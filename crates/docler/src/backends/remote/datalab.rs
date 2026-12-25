@@ -495,29 +495,38 @@ fn parse_datalab_response(resp: PollResponse) -> Result<RawDocument> {
 ///
 /// Returns `(1-based page number, trimmed markdown)` pairs. If no separator is found,
 /// returns a single page `(1, trimmed markdown)`.
+///
+/// A code fence that is still open at the end of its page, as in a faulty OCR result, is closed
+/// there: in a fence, a line has to look exactly like the separator of a later page.
 fn split_paginated_markdown(markdown: &str) -> Result<Vec<(u32, String)>> {
     let mut pages: Vec<(u32, String)> = Vec::new();
     let mut current_page: Option<u32> = None;
     let mut current_lines: Vec<&str> = Vec::new();
     let mut leading_lines: Vec<&str> = Vec::new();
-    let mut in_fence: Option<u8> = None;
+    let mut open_fence: Option<&str> = None;
 
     for line in markdown.lines() {
         let trimmed_start = line.trim_start();
-        if let Some(fence_byte) = in_fence {
-            let fence_len = trimmed_start
-                .bytes()
-                .take_while(|&b| b == fence_byte)
-                .count();
-            if fence_len >= 3 && trimmed_start[fence_len..].trim().is_empty() {
-                in_fence = None;
-            }
-            if current_page.is_some() {
-                current_lines.push(line);
+        if let Some(fence) = open_fence {
+            let lines = if current_page.is_some() {
+                &mut current_lines
             } else {
-                leading_lines.push(line);
+                &mut leading_lines
+            };
+            let later_page = parse_page_separator_line(line)
+                .is_some_and(|zero_based| current_page.is_none_or(|current| zero_based >= current));
+            if later_page && line.trim().ends_with(&format!("}}{}", "-".repeat(48))) {
+                lines.push(fence);
+                open_fence = None;
+            } else {
+                let run = fence_run(trimmed_start);
+                let closes = run.starts_with(fence) && trimmed_start[run.len()..].trim().is_empty();
+                if closes {
+                    open_fence = None;
+                }
+                lines.push(line);
+                continue;
             }
-            continue;
         }
 
         if let Some(zero_based) = parse_page_separator_line(line) {
@@ -543,10 +552,11 @@ fn split_paginated_markdown(markdown: &str) -> Result<Vec<(u32, String)>> {
             continue;
         }
 
-        if trimmed_start.starts_with("```") {
-            in_fence = Some(b'`');
-        } else if trimmed_start.starts_with("~~~") {
-            in_fence = Some(b'~');
+        let run = fence_run(trimmed_start);
+        // With more backticks after it, it is inline code
+        let inline = run.starts_with('`') && trimmed_start[run.len()..].contains('`');
+        if run.len() >= 3 && !inline {
+            open_fence = Some(run);
         }
 
         if current_page.is_some() {
@@ -563,6 +573,13 @@ fn split_paginated_markdown(markdown: &str) -> Result<Vec<(u32, String)>> {
     }
 
     Ok(pages)
+}
+
+/// The backticks or tildes at the start of a line.
+fn fence_run(line: &str) -> &str {
+    let first = line.chars().next().filter(|c| matches!(c, '`' | '~'));
+    let length = first.map_or(0, |first| line.chars().take_while(|c| *c == first).count());
+    &line[..length]
 }
 
 /// Match a DataLab pagination separator line like `{0}------------------------------------------------`.
@@ -791,6 +808,32 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn pages_end_in_open_code_fences_too() {
+        let dashes = "-".repeat(48);
+        let split = |markdown: &str| {
+            let pages = split_paginated_markdown(&markdown.replace("---", &dashes)).unwrap();
+            let pages = pages.into_iter();
+            pages
+                .map(|(number, text)| format!("{number}: {}", text.replace(&dashes, "---")))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            split("{0}---\n\n```make``` builds it\n\n{1}---\n\nb"),
+            ["1: ```make``` builds it", "2: b"]
+        );
+        assert_eq!(
+            split("{0}---\n\n````sh\n```\na\n\n{2}---\n\n~~~\nb\n~~~\n\n{3}---\n\nc"),
+            ["1: ````sh\n```\na\n\n````", "3: ~~~\nb\n~~~", "4: c"]
+        );
+        // What code can contain: not a later page, or not the same length
+        let code = "```\n{0}---\n{7}------\n{1}\n```";
+        assert_eq!(
+            split(&format!("{{0}}---\n{code}\n")),
+            [format!("1: {code}")]
+        );
     }
 
     #[test]

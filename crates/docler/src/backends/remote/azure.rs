@@ -443,7 +443,8 @@ fn extract_result_id(operation_location: &str) -> Option<String> {
 }
 
 /// Split Azure markdown content on `<!-- PageBreak -->` comments (tolerating optional whitespace
-/// around `PageBreak`).
+/// around `PageBreak`). A `<!--` in the text of the document may never be closed, so it doesn't
+/// hide the page breaks after it.
 fn split_page_breaks(content: &str) -> Vec<&str> {
     let mut chunks = Vec::new();
     let mut chunk_start = 0;
@@ -463,7 +464,7 @@ fn split_page_breaks(content: &str) -> Vec<&str> {
             chunk_start = close + 3;
             search_from = chunk_start;
         } else {
-            search_from = close + 3;
+            search_from = after_open;
         }
     }
 
@@ -745,6 +746,22 @@ mod tests {
             "Before\n\n![a](a.png)\n\nFigure 1: Approval\n\nRequest received\n\n\
              <table>\n<tr><td>a</td></tr>\n</table>\n\nBetween\n\n![b](b.png)"
         );
+    }
+
+    #[test]
+    fn page_breaks_after_an_open_comment() {
+        for (content, pages) in [
+            (
+                "a <!-- b\n\n<!-- PageBreak -->\n\nc<!--PageBreak-->d <!--",
+                vec!["a <!-- b\n\n", "\n\nc", "d <!--"],
+            ),
+            (
+                "a <!-- PageFooter=\"x\" --> b <!-- PageBreak -->",
+                vec!["a <!-- PageFooter=\"x\" --> b ", ""],
+            ),
+        ] {
+            assert_eq!(split_page_breaks(content), pages);
+        }
     }
 
     #[tokio::test]
