@@ -326,7 +326,12 @@ pub fn extract_internal_image_targets(markdown: &str) -> Vec<String> {
 
 /// Escape what [`extract_internal_image_targets`] finds in Markdown made from text alone: a file
 /// about Markdown, for example. It has no pictures of these names. Images with a URL stay.
-#[cfg(any(feature = "calamine", feature = "csv", feature = "pdf-oxide"))]
+#[cfg(any(
+    feature = "calamine",
+    feature = "csv",
+    feature = "pdf-oxide",
+    feature = "unpdf"
+))]
 pub(crate) fn escape_internal_images(markdown: String) -> String {
     if !markdown.contains("![") {
         return markdown;
