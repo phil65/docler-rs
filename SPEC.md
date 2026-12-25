@@ -273,7 +273,7 @@ decrypts first (step 2).
 
 | Backend | Input | How pages are obtained | Images |
 |---|---|---|---|
-| `Unpdf` | PDF | `parse_bytes_with_options` → `Document.pages[i].number` (1-based) and `Page.images`; render each page; selection via `RenderOptions::with_page_list`, password via `ParseOptions::with_password`. Filled form fields (`form_fields.rs`, with lopdf) are a list at the end of their page | yes |
+| `Unpdf` | PDF | `parse_bytes_with_options` → `Document.pages[i].number` (1-based) and `Page.images`; render each page; selection via `RenderOptions::with_page_list`; the pipeline decrypts, as unpdf refuses the owner password of files with RC4 or AES-128. Filled form fields (`form_fields.rs`, with lopdf) are a list at the end of their page | yes |
 | `PdfOxide` | PDF | `PdfDocument::from_bytes`, `to_markdown(page_index, &ConversionOptions)` per page (0-based index), `extract_images(page_index)`, `authenticate(password)` | yes |
 | `PdfLayout` | PDF | `pdf_oxide`'s `extract_chars(page_index)`; our own layout (6.2) as one fenced `text` block per page; filled form fields as for `Unpdf` | no |
 | `Docling` | PDF, images, odt, rtf, epub, eml, msg | PDF: one conversion per page (`page_range(n, n)`), because docling joins paragraphs across page breaks and its memory grows with the pages read; the rest is `Whole`. Missing models are `MissingConfig` (docling would go on without OCR / with guessed tables) | yes (embedded export, then `localize_images_into`) |

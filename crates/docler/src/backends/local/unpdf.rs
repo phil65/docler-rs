@@ -43,7 +43,8 @@ impl Converter for Unpdf {
                 unit: PageUnit::PdfPage,
                 page_selection: Selection::Native,
                 numbering: Numbering::Source,
-                password: true,
+                // unpdf only takes the user password of files with RC4 or AES-128
+                password: false,
                 images: true,
                 remote: false,
                 price_per_page_usd: None,
@@ -207,5 +208,48 @@ fn map_error(err: unpdf::Error) -> Error {
             converter: CONVERTER_NAME.to_owned(),
             message: other.to_string(),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lopdf::{EncryptionState, EncryptionVersion, Object, Permissions};
+
+    use super::*;
+    use crate::convert;
+
+    #[tokio::test]
+    async fn both_passwords_open_a_pdf() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/pdf_sample_page_nums.pdf"
+        );
+        let mut pdf = lopdf::Document::load(path).unwrap();
+        let id = Object::string_literal("0123456789abcdef");
+        pdf.trailer.set("ID", vec![id.clone(), id]);
+        let version = EncryptionVersion::V2 {
+            document: &pdf,
+            owner_password: "owner",
+            user_password: "user",
+            key_length: 128,
+            permissions: Permissions::all(),
+        };
+        let state = EncryptionState::try_from(version).unwrap();
+        pdf.encrypt(&state).unwrap();
+        let mut data = Vec::new();
+        pdf.save_to(&mut data).unwrap();
+        let src = Source::from_bytes(data, PDF_MIME);
+
+        let convert_with = |password: &str| {
+            let request = Request::default().with_password(password);
+            let src = src.clone();
+            async move { convert(&Unpdf, src, &request).await }
+        };
+        let by_user = convert_with("user").await.unwrap();
+        assert_eq!(by_user.pages.len(), 3);
+        let by_owner = convert_with("owner").await.unwrap();
+        assert_eq!(by_owner.pages, by_user.pages);
+        let wrong = convert_with("other").await;
+        assert!(matches!(wrong, Err(Error::WrongPassword)), "{wrong:?}");
     }
 }
