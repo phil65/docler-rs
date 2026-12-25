@@ -1,6 +1,7 @@
 """The `docler-rs` console script and `python -m docler_rs` (the compiled-in CLI)."""
 
 from importlib.metadata import distribution
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -70,6 +71,35 @@ def test_export_dir_writes_markdown_and_images(tmp_path: Path) -> None:
     assert "# Quarterly Report" in markdown
     assert "![Growth chart](img-0.png)" in markdown
     assert (tmp_path / "img-0.png").read_bytes().startswith(b"\x89PNG")
+
+
+@pytest.mark.parametrize("output", ["stdout", "json", "export-dir"])
+def test_a_failed_file_does_not_cost_the_others(tmp_path: Path, output: str) -> None:
+    good, bad, last = (tmp_path / name for name in ("good.csv", "bad.csv", "last.csv"))
+    good.write_text("a,b\n1,2\n")
+    bad.write_bytes(b"a,b\n\xff,1\n")
+    last.write_text("c,d\n3,4\n")
+    out = tmp_path / "out"
+    options = {"stdout": [], "json": ["--json"], "export-dir": ["--export-dir", out]}[output]
+    missing = tmp_path / "missing.csv"
+    proc = _run("convert", "-c", "csv", good, bad, missing, last, *options)
+
+    assert proc.returncode == 1
+    errors = proc.stderr.splitlines()
+    assert errors[0].startswith(f"Error: {bad}: ")
+    assert errors[1].startswith(f"Error: {missing}: ")
+    assert errors[2] == "Error: 2 of 4 files failed"
+    if output == "export-dir":
+        assert sorted(path.name for path in out.iterdir()) == ["good", "last"]
+        assert "| 3 | 4 |" in (out / "last" / "document.md").read_text(encoding="utf-8")
+    elif output == "json":
+        assert [doc["metadata"]["source"] for doc in json.loads(proc.stdout)] == [
+            str(good),
+            str(last),
+        ]
+    else:
+        assert "| 1 | 2 |" in proc.stdout
+        assert "| 3 | 4 |" in proc.stdout
 
 
 def test_info_lists_pages_that_need_ocr() -> None:

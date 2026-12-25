@@ -24,6 +24,9 @@ cargo install --git https://github.com/phil65/docler-rs docler-cli
 | `--markers` | [page markers](pages.md#markers-in-markdown): `docler` (default), `comment` or `none` |
 | `--json` | the pages, images and metadata as JSON instead of Markdown |
 
+If one of several files fails, the others are converted and written all the same. The error is on stderr and the
+exit code is 1.
+
 `docler-rs render FILE`
 
 | Option | |
