@@ -94,7 +94,8 @@ impl Default for ExportOptions {
 
 /// Create a `<!-- docler:page_break {...} -->` comment matching Python
 /// `docler.markdown.create_page_break` byte-for-byte (sorted keys, compact JSON,
-/// `ensure_ascii`-style `\uXXXX` escaping).
+/// `ensure_ascii`-style `\uXXXX` escaping). Only in names that would end the comment (`-->`)
+/// the `>` is escaped, too: the same JSON value, but Python writes it as it is.
 #[must_use]
 pub fn create_page_break(
     next_page: u32,
@@ -108,7 +109,10 @@ pub fn create_page_break(
     }
     let raw_json =
         serde_json::to_string(&map).expect("BTreeMap<String, Value> is JSON-serializable");
-    let ascii_json = escape_non_ascii_json(&raw_json);
+    // `--!>` ends a comment for browsers. Both can only be in strings, where `>` has an escape
+    let ascii_json = escape_non_ascii_json(&raw_json)
+        .replace("-->", "--\\u003e")
+        .replace("--!>", "--!\\u003e");
     format!("<!-- {DEFAULT_PREFIX}:{PAGE_BREAK_TYPE} {ascii_json} -->")
 }
 
@@ -373,6 +377,19 @@ mod tests {
             create_page_break(3, Some("📄"), None),
             r#"<!-- docler:page_break {"name":"\ud83d\udcc4","next_page":3} -->"#
         );
+    }
+
+    #[test]
+    fn names_do_not_end_the_marker() {
+        let name = "in --> out --!> a > b";
+        let marker = create_page_break(1, Some(name), None);
+        assert_eq!(
+            marker,
+            r#"<!-- docler:page_break {"name":"in --\u003e out --!\u003e a > b","next_page":1} -->"#
+        );
+        let parsed = Document::from_marked_markdown(&format!("{marker}\n\nText")).unwrap();
+        assert_eq!(parsed.pages[0].label.as_deref(), Some(name));
+        assert_eq!(parsed.pages[0].markdown, "Text");
     }
 
     #[test]
