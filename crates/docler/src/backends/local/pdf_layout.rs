@@ -114,11 +114,9 @@ fn has_form(doc: &PdfDocument) -> bool {
 
 fn page_markdown(doc: &PdfDocument, page_index: usize) -> Result<String> {
     let error = |err| map_error(err, CONVERTER_NAME);
-    let (x0, y0, x1, y1) = doc.get_page_media_box(page_index).map_err(error)?;
-    let on_page = |c: &TextChar| {
-        (x0.min(x1)..=x0.max(x1)).contains(&c.origin_x)
-            && (y0.min(y1)..=y0.max(y1)).contains(&c.origin_y)
-    };
+    // The part of the page that a viewer shows: without crop marks and the like around it
+    let (x0, y0, x1, y1) = doc.get_page_visible_box(page_index).map_err(error)?;
+    let on_page = |c: &TextChar| (x0..=x1).contains(&c.origin_x) && (y0..=y1).contains(&c.origin_y);
     let chars = doc.extract_chars(page_index).map_err(error)?;
     let chars: Vec<&TextChar> = chars.iter().filter(|c| on_page(c)).collect();
     let flips = Flips::of(&chars);
@@ -242,7 +240,52 @@ fn code_block(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use lopdf::{Object, Stream, dictionary};
+
     use super::*;
+    use crate::convert;
+
+    #[tokio::test]
+    async fn text_outside_of_the_crop_box_is_left_out() {
+        let page_with = async |crop_box: Option<[i64; 4]>| {
+            let mut pdf = lopdf::Document::with_version("1.5");
+            let text = b"BT /F1 12 Tf 72 700 Td (shown) Tj 0 80 Td (crop mark) Tj ET";
+            let content = pdf.add_object(Stream::new(dictionary! {}, text.to_vec()));
+            let font = dictionary! {
+                "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+            };
+            let pages = pdf.new_object_id();
+            let page = pdf.add_object(dictionary! {
+                "Type" => "Page",
+                "Parent" => pages,
+                "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+                "Contents" => content,
+            });
+            let array = |values: [i64; 4]| values.map(Object::from).to_vec();
+            // Pages inherit both boxes
+            let mut tree = dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page.into()],
+                "Count" => 1,
+                "MediaBox" => array([0, 0, 612, 792]),
+            };
+            if let Some(crop_box) = crop_box {
+                tree.set("CropBox", array(crop_box));
+            }
+            pdf.objects.insert(pages, tree.into());
+            let catalog = pdf.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+            pdf.trailer.set("Root", catalog);
+            let mut data = Vec::new();
+            pdf.save_to(&mut data).unwrap();
+            let src = Source::from_bytes(data, PDF_MIME);
+            let doc = convert(&PdfLayout, src, &Request::default()).await.unwrap();
+            doc.pages[0].markdown.clone()
+        };
+        assert_eq!(page_with(None).await, "```text\ncrop mark\nshown\n```");
+        for cropped in [[20, 20, 592, 772], [592, 772, 20, 20]] {
+            assert_eq!(page_with(Some(cropped)).await, "```text\nshown\n```");
+        }
+    }
 
     #[test]
     fn a_code_block_is_not_closed_by_its_text() {
