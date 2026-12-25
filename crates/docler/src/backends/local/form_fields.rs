@@ -1,6 +1,6 @@
 //! What is filled in on a PDF form. The engines read the text of a page, and that isn't in it.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use lopdf::{Dictionary, Document, Object};
 
@@ -30,11 +30,12 @@ pub(super) fn filled_fields(data: &[u8], password: Option<&str>) -> Result<HashM
             .and_then(|page| page.get_deref(b"Annots", &doc))
             .and_then(Object::as_array);
         let mut lines: Vec<String> = Vec::new();
+        let mut known = HashSet::new();
         for annotation in annotations.into_iter().flatten() {
             let widget = doc.dereference(annotation).map(|(_, object)| object);
             if let Ok(Object::Dictionary(widget)) = widget
                 && let Some(line) = line(&doc, widget)
-                && !lines.contains(&line)
+                && known.insert(line.clone())
             {
                 lines.push(line);
             }
