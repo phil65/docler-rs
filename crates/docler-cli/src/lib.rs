@@ -9,7 +9,7 @@ use std::time::Duration;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use docler::{
     AzureDocIntelligence, Calamine, Converter, ConverterConfig, Csv, DataLab, DoclingServe,
-    Document, ExportOptions, Html, LlamaParse, MarkerStyle, Mistral, OcrClassifier,
+    Document, Error, ExportOptions, Html, LlamaParse, MarkerStyle, Mistral, OcrClassifier,
     PageImageOptions, PageSelection, PdfLayout, PdfOxide, Region, RenderOptions, Request, Source,
     Text, Undoc, Unpdf, Upstage, convert, pdf, render_pages,
 };
@@ -325,55 +325,62 @@ async fn run_convert(args: ConvertArgs) -> Result<(), String> {
         req = req.with_images(false);
     }
 
-    let mut docs: Vec<(&Path, Document)> = Vec::with_capacity(args.paths.len());
-    for path in &args.paths {
-        let src = Source::from_path(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let doc = convert(conv.as_ref(), src, &req)
-            .await
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        docs.push((path.as_path(), doc));
-    }
-
-    let marker_style = match args.markers {
-        MarkerArg::Docler => MarkerStyle::Docler,
-        MarkerArg::Comment => MarkerStyle::Comment,
-        MarkerArg::None => MarkerStyle::None,
-    };
     let render_opts = RenderOptions {
-        markers: marker_style,
+        markers: match args.markers {
+            MarkerArg::Docler => MarkerStyle::Docler,
+            MarkerArg::Comment => MarkerStyle::Comment,
+            MarkerArg::None => MarkerStyle::None,
+        },
         ..RenderOptions::default()
     };
+    let export_opts = ExportOptions {
+        render: render_opts.clone(),
+        ..ExportOptions::default()
+    };
 
-    if let Some(dir) = args.export_dir {
-        let export_opts = ExportOptions {
-            render: render_opts,
-            ..ExportOptions::default()
-        };
-        if docs.len() == 1 {
-            docs[0]
-                .1
-                .export_dir(&dir, &export_opts)
-                .map_err(|e| e.to_string())?;
-        } else {
-            let mut used = HashSet::with_capacity(docs.len());
-            for (path, doc) in &docs {
-                let subdir = dir.join(unique_subdir_name(path, &mut used));
-                doc.export_dir(&subdir, &export_opts)
-                    .map_err(|e| format!("{}: {e}", path.display()))?;
+    // A file that fails is reported, and the others are written: they may be paid for
+    let several = args.paths.len() > 1;
+    let mut docs: Vec<(&Path, Document)> = Vec::new();
+    let mut failed = 0_usize;
+    let mut not_tried = 0_usize;
+    let mut used = HashSet::with_capacity(args.paths.len());
+    for (index, path) in args.paths.iter().enumerate() {
+        let export_dir = args.export_dir.as_ref().map(|dir| {
+            if several {
+                dir.join(unique_subdir_name(path, &mut used))
+            } else {
+                dir.clone()
             }
+        });
+        let result = convert_file(conv.as_ref(), path, &req).await;
+        let result = result.and_then(|doc| match &export_dir {
+            Some(dir) => doc.export_dir(dir, &export_opts).map(|()| None),
+            None => Ok(Some(doc)),
+        });
+        match result {
+            Ok(doc) => docs.extend(doc.map(|doc| (path.as_path(), doc))),
+            Err(e) if several => {
+                eprintln!("Error: {}: {e}", path.display());
+                failed += 1;
+                if concerns_all_files(&e) {
+                    not_tried = args.paths.len() - index - 1;
+                    break;
+                }
+            }
+            Err(e) => return Err(format!("{}: {e}", path.display())),
         }
-    } else if args.json {
-        let text = if docs.len() == 1 {
-            serde_json::to_string_pretty(&docs[0].1).map_err(|e| e.to_string())?
-        } else {
+    }
+
+    if !docs.is_empty() {
+        let text = if args.json {
             let only_docs: Vec<&Document> = docs.iter().map(|(_, d)| d).collect();
-            serde_json::to_string_pretty(&only_docs).map_err(|e| e.to_string())?
-        };
-        write_output(args.output, &text)?;
-    } else {
-        let md = if docs.len() == 1 {
-            docs[0].1.markdown(&render_opts)
-        } else {
+            if several {
+                serde_json::to_string_pretty(&only_docs)
+            } else {
+                serde_json::to_string_pretty(only_docs[0])
+            }
+            .map_err(|e| e.to_string())?
+        } else if several {
             docs.iter()
                 .map(|(path, doc)| {
                     format!(
@@ -384,11 +391,65 @@ async fn run_convert(args: ConvertArgs) -> Result<(), String> {
                 })
                 .collect::<Vec<_>>()
                 .join("\n\n---\n\n")
+        } else {
+            docs[0].1.markdown(&render_opts)
         };
-        write_output(args.output, &md)?;
+        let output = match args.output {
+            Some(path) if failed > 0 => Some(partial_output(path)),
+            output => output,
+        };
+        write_output(output, &text)?;
     }
 
+    if failed > 0 {
+        let mut message = format!("{failed} of {} files failed", args.paths.len());
+        if not_tried > 0 {
+            message.push_str(&format!(", {not_tried} not tried"));
+        }
+        return Err(message);
+    }
     Ok(())
+}
+
+/// The other files would fail in the same way: a wrong API key, or a server that can't be reached.
+fn concerns_all_files(error: &Error) -> bool {
+    match error {
+        Error::Http {
+            status, retryable, ..
+        } => matches!(status, Some(401 | 403)) || (status.is_none() && *retryable),
+        _ => false,
+    }
+}
+
+/// Where a result goes that lacks files: `all.partial.md` if there is an older `all.md`, which may
+/// be complete.
+fn partial_output(path: PathBuf) -> PathBuf {
+    let has_content = |file: std::fs::Metadata| file.is_file() && file.len() > 0;
+    // Also with `-o /dev/stdout`, which is a file after `>> log`
+    if path.starts_with("/dev") || !std::fs::metadata(&path).is_ok_and(has_content) {
+        return path;
+    }
+    let mut name = path.file_stem().unwrap_or_default().to_owned();
+    name.push(".partial");
+    if let Some(extension) = path.extension() {
+        name.push(".");
+        name.push(extension);
+    }
+    let partial = path.with_file_name(name);
+    eprintln!(
+        "Warning: {} is kept, the incomplete result is in {}",
+        path.display(),
+        partial.display()
+    );
+    partial
+}
+
+async fn convert_file(
+    converter: &dyn Converter,
+    path: &Path,
+    req: &Request,
+) -> docler::Result<Document> {
+    convert(converter, Source::from_path(path)?, req).await
 }
 
 fn run_render(args: &RenderArgs) -> Result<(), String> {
