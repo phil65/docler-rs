@@ -7,6 +7,7 @@ use secrecy::ExposeSecret as _;
 use unpdf::render::{BlockRenderer, CleanupPipeline};
 use unpdf::{Block, CleanupPreset, PageSelection, ParseOptions, RenderOptions, Resource};
 
+use super::form_fields::{append_fields, filled_fields};
 use crate::converter::{Capabilities, Converter, Numbering, Request, Selection, Source};
 use crate::error::{Error, Result};
 use crate::model::{Image, PageUnit, RawDocument, RawPage};
@@ -147,8 +148,15 @@ fn convert_blocking(
         });
     }
 
-    // Render each page individually using `BlockRenderer` + `CleanupPipeline` so form-field
-    // summaries are not repeated per page and rendering stays O(pages).
+    // unpdf doesn't know which page a form field is on
+    let mut fields = if doc.form_fields.is_empty() {
+        HashMap::new()
+    } else {
+        filled_fields(data, password)?
+    };
+
+    // Render each page individually using `BlockRenderer` + `CleanupPipeline` so rendering stays
+    // O(pages).
     let mut block_renderer = BlockRenderer::new(RenderOptions::default());
     let cleanup = CleanupPipeline::from_preset(CleanupPreset::Standard);
 
@@ -156,7 +164,10 @@ fn convert_blocking(
         .pages
         .iter()
         .map(|page| {
-            let markdown = render_page_markdown(page, &mut block_renderer, &cleanup);
+            let mut markdown = render_page_markdown(page, &mut block_renderer, &cleanup);
+            if let Some(fields) = fields.remove(&page.number) {
+                append_fields(&mut markdown, &fields);
+            }
             RawPage::new(page.number, markdown)
         })
         .collect();

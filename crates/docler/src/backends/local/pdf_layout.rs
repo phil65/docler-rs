@@ -6,6 +6,7 @@ use pdf_oxide::PdfDocument;
 use pdf_oxide::layout::TextChar;
 use secrecy::ExposeSecret as _;
 
+use super::form_fields::{append_fields, filled_fields};
 use super::page_layout::{Glyph, layout_text};
 use super::pdf_oxide::{map_error, open, page_indices};
 use crate::converter::{
@@ -22,8 +23,8 @@ const PDF_MIME: &str = "application/pdf";
 ///
 /// Meant for tables, invoices and other pages whose meaning is in where things stand:
 /// Markdown converters lose empty cells and merged headers there. Columns of prose stay side
-/// by side, and drawn things (ticked boxes, lines) are not in it. A page without text (a
-/// scan) is empty.
+/// by side, and drawn things (ticked boxes, lines) are not in it. The filled fields of a PDF
+/// form are a list after the code block. A page without text (a scan) is empty.
 #[derive(Debug, Clone, Default)]
 pub struct PdfLayout;
 
@@ -62,12 +63,12 @@ impl Converter for PdfLayout {
     }
 
     async fn convert_raw(&self, src: &Source, req: &Request) -> Result<RawDocument> {
-        let data = src.data.to_vec();
+        let data = src.data.clone();
         let password = req.password.as_ref().map(|s| s.expose_secret().to_owned());
         let requested_pages = req.resolved_pages().map(<[u32]>::to_vec);
 
         tokio::task::spawn_blocking(move || {
-            convert_blocking(data, password.as_deref(), requested_pages)
+            convert_blocking(&data, password.as_deref(), requested_pages)
         })
         .await
         .map_err(|e| Error::Backend {
@@ -78,20 +79,37 @@ impl Converter for PdfLayout {
 }
 
 fn convert_blocking(
-    data: Vec<u8>,
+    data: &[u8],
     password: Option<&str>,
     requested_pages: Option<Vec<u32>>,
 ) -> Result<RawDocument> {
-    let (doc, page_count) = open(data, password, CONVERTER_NAME)?;
+    let (doc, page_count) = open(data.to_vec(), password, CONVERTER_NAME)?;
+    let mut fields = if has_form(&doc) {
+        filled_fields(data, password)?
+    } else {
+        HashMap::new()
+    };
     let pages = page_indices(requested_pages, page_count)?
         .into_iter()
-        .map(|(number, index)| Ok(RawPage::new(number, page_markdown(&doc, index)?)))
+        .map(|(number, index)| {
+            let mut markdown = page_markdown(&doc, index)?;
+            if let Some(fields) = fields.remove(&number) {
+                append_fields(&mut markdown, &fields);
+            }
+            Ok(RawPage::new(number, markdown))
+        })
         .collect::<Result<Vec<_>>>()?;
     Ok(RawDocument {
         pages,
         page_count: Some(page_count),
         ..RawDocument::default()
     })
+}
+
+fn has_form(doc: &PdfDocument) -> bool {
+    let catalog = doc.catalog().ok();
+    let catalog = catalog.as_ref().and_then(|catalog| catalog.as_dict());
+    catalog.is_some_and(|catalog| catalog.contains_key("AcroForm"))
 }
 
 fn page_markdown(doc: &PdfDocument, page_index: usize) -> Result<String> {
