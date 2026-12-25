@@ -425,7 +425,8 @@ fn concerns_all_files(error: &Error) -> bool {
 /// be complete.
 fn partial_output(path: PathBuf) -> PathBuf {
     let has_content = |file: std::fs::Metadata| file.is_file() && file.len() > 0;
-    if !std::fs::metadata(&path).is_ok_and(has_content) {
+    // Also with `-o /dev/stdout`, which is a file after `>> log`
+    if path.starts_with("/dev") || !std::fs::metadata(&path).is_ok_and(has_content) {
         return path;
     }
     let mut name = path.file_stem().unwrap_or_default().to_owned();
