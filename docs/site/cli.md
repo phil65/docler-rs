@@ -25,7 +25,8 @@ cargo install --git https://github.com/phil65/docler-rs docler-cli
 | `--json` | the pages, images and metadata as JSON instead of Markdown |
 
 If one of several files fails, the others are converted and written all the same. The error is on stderr and the
-exit code is 1.
+exit code is 1. With `-o all.md`, an `all.md` that is there already is kept then, and the result is in
+`all.partial.md`. After a wrong API key, or if the server can't be reached, the remaining files are not tried.
 
 `docler-rs render FILE`
 

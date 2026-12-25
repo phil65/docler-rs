@@ -9,7 +9,7 @@ use std::time::Duration;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use docler::{
     AzureDocIntelligence, Calamine, Converter, ConverterConfig, Csv, DataLab, DoclingServe,
-    Document, ExportOptions, Html, LlamaParse, MarkerStyle, Mistral, OcrClassifier,
+    Document, Error, ExportOptions, Html, LlamaParse, MarkerStyle, Mistral, OcrClassifier,
     PageImageOptions, PageSelection, PdfLayout, PdfOxide, Region, RenderOptions, Request, Source,
     Text, Undoc, Unpdf, Upstage, convert, pdf, render_pages,
 };
@@ -342,8 +342,9 @@ async fn run_convert(args: ConvertArgs) -> Result<(), String> {
     let several = args.paths.len() > 1;
     let mut docs: Vec<(&Path, Document)> = Vec::new();
     let mut failed = 0_usize;
+    let mut not_tried = 0_usize;
     let mut used = HashSet::with_capacity(args.paths.len());
-    for path in &args.paths {
+    for (index, path) in args.paths.iter().enumerate() {
         let export_dir = args.export_dir.as_ref().map(|dir| {
             if several {
                 dir.join(unique_subdir_name(path, &mut used))
@@ -361,6 +362,10 @@ async fn run_convert(args: ConvertArgs) -> Result<(), String> {
             Err(e) if several => {
                 eprintln!("Error: {}: {e}", path.display());
                 failed += 1;
+                if concerns_all_files(&e) {
+                    not_tried = args.paths.len() - index - 1;
+                    break;
+                }
             }
             Err(e) => return Err(format!("{}: {e}", path.display())),
         }
@@ -389,13 +394,53 @@ async fn run_convert(args: ConvertArgs) -> Result<(), String> {
         } else {
             docs[0].1.markdown(&render_opts)
         };
-        write_output(args.output, &text)?;
+        let output = match args.output {
+            Some(path) if failed > 0 => Some(partial_output(path)),
+            output => output,
+        };
+        write_output(output, &text)?;
     }
 
     if failed > 0 {
-        return Err(format!("{failed} of {} files failed", args.paths.len()));
+        let mut message = format!("{failed} of {} files failed", args.paths.len());
+        if not_tried > 0 {
+            message.push_str(&format!(", {not_tried} not tried"));
+        }
+        return Err(message);
     }
     Ok(())
+}
+
+/// The other files would fail in the same way: a wrong API key, or a server that can't be reached.
+fn concerns_all_files(error: &Error) -> bool {
+    match error {
+        Error::Http {
+            status, retryable, ..
+        } => matches!(status, Some(401 | 403)) || (status.is_none() && *retryable),
+        _ => false,
+    }
+}
+
+/// Where a result goes that lacks files: `all.partial.md` if there is an older `all.md`, which may
+/// be complete.
+fn partial_output(path: PathBuf) -> PathBuf {
+    let has_content = |file: std::fs::Metadata| file.is_file() && file.len() > 0;
+    if !std::fs::metadata(&path).is_ok_and(has_content) {
+        return path;
+    }
+    let mut name = path.file_stem().unwrap_or_default().to_owned();
+    name.push(".partial");
+    if let Some(extension) = path.extension() {
+        name.push(".");
+        name.push(extension);
+    }
+    let partial = path.with_file_name(name);
+    eprintln!(
+        "Warning: {} is kept, the incomplete result is in {}",
+        path.display(),
+        partial.display()
+    );
+    partial
 }
 
 async fn convert_file(
