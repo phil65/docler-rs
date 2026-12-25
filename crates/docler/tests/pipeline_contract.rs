@@ -177,6 +177,27 @@ async fn pipeline_rejects_wrong_page_numbers_as_contract_error() {
 }
 
 #[tokio::test]
+async fn pipeline_rejects_a_missing_page_of_a_sequential_backend() {
+    let src = Source::from_path(fixture_path("pdf_sample_page_nums.pdf")).unwrap();
+    for (numbers, complete) in [
+        (vec![1, 2], false),
+        (vec![1, 2, 3], true),
+        (vec![1, 2, 3, 4], false),
+    ] {
+        let conv = MockConverter {
+            name: "mock-seq",
+            mime: "application/pdf",
+            caps: base_pdf_caps(Selection::Native, Numbering::Sequential),
+            mode: MockMode::BrokenNumbers(numbers),
+        };
+        match convert(&conv, src.clone(), &Request::default()).await {
+            Ok(doc) => assert!(complete && doc.pages.len() == 3),
+            Err(err) => assert!(!complete && matches!(err, Error::Contract { .. }), "{err}"),
+        }
+    }
+}
+
+#[tokio::test]
 async fn pipeline_validates_internal_image_refs_and_ignores_code_and_urls() {
     let valid_img = Image {
         id: "img-0".to_owned(),

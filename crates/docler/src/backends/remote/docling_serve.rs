@@ -505,7 +505,7 @@ mod tests {
         let png_bytes = b"\x89PNG\r\n\x1a\nfake";
         let png_b64 = BASE64.encode(png_bytes);
         let md = format!(
-            "# Page One\n\n![Figure](data:image/png;base64,{png_b64})\n\n{PAGE_BREAK_PLACEHOLDER}\n\n# Page Two\n\nBody text"
+            "# Page One\n\n![Figure](data:image/png;base64,{png_b64})\n\n{PAGE_BREAK_PLACEHOLDER}\n\n# Page Two\n\nBody text\n\n{PAGE_BREAK_PLACEHOLDER}\n\n# Page Three"
         );
 
         Mock::given(method("POST"))
@@ -536,7 +536,7 @@ mod tests {
 
         assert_eq!(doc.metadata.converter, "docling_serve");
         assert_eq!(doc.unit, PageUnit::PdfPage);
-        assert_eq!(doc.pages.len(), 2);
+        assert_eq!(doc.pages.len(), 3);
         assert_eq!(doc.pages[0].number, 1);
         assert_eq!(doc.pages[0].markdown, "# Page One\n\n![img-0](img-0.png)");
         assert_eq!(doc.pages[1].number, 2);

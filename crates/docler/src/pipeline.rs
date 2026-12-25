@@ -158,6 +158,17 @@ pub async fn convert(converter: &dyn Converter, src: Source, req: &Request) -> R
                 }
             }
             (Numbering::Sequential, false, None) => {
+                if let Some(count) = total_page_count
+                    && u32::try_from(raw.pages.len()) != Ok(count)
+                {
+                    return Err(Error::Contract {
+                        converter: effective_converter,
+                        message: format!(
+                            "the PDF has {count} pages, backend returned {}",
+                            raw.pages.len()
+                        ),
+                    });
+                }
                 for (i, raw_page) in raw.pages.into_iter().enumerate() {
                     let real_num = u32::try_from(i + 1).map_err(|_| Error::Contract {
                         converter: effective_converter.clone(),
