@@ -1,4 +1,6 @@
-//! What is filled in on a PDF form. The engines read the text of a page, and that isn't in it.
+//! What is filled in on a PDF form, by the names of its fields. The text of a page has none of it
+//! (`PdfLayout`) or only the values where the form shows them (`Unpdf`), without the names and
+//! without what an outdated appearance doesn't show.
 
 use std::collections::{HashMap, HashSet};
 

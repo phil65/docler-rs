@@ -118,13 +118,25 @@ struct PageSection {
 fn convert_document(doc: UndocDocument, include_images: bool) -> Result<RawDocument> {
     let format = doc.format;
     let metadata = doc.metadata;
-    let resources = doc.resources;
+    let mut resources = doc.resources;
+
+    // Hidden text and pictures are taken out before anything is derived from the content: pages,
+    // the page of a note, the page of an image.
+    let mut referenced = HashMap::new();
+    let mut shown = Vec::with_capacity(doc.sections.len());
+    for mut section in doc.sections {
+        let visibility = std::mem::take(&mut section.visibility);
+        collect_section_image_refs(&section, 0, &mut referenced);
+        shown.push((visibility, section.as_rendered(false).into_owned()));
+    }
 
     let mut page_sections = match format {
         FormatType::Pptx | FormatType::Ppt | FormatType::Xlsx | FormatType::Xls => {
-            sections_as_pages(doc.sections)?
+            sections_as_pages(shown)?
         }
-        FormatType::Docx | FormatType::Doc => split_word_sections(doc.sections)?,
+        FormatType::Docx | FormatType::Doc => {
+            split_word_sections(shown.into_iter().map(|(_, section)| section).collect())?
+        }
     };
 
     // Map each undoc resource ID to the 1-based page numbers where it is referenced.
@@ -132,6 +144,8 @@ fn convert_document(doc: UndocDocument, include_images: bool) -> Result<RawDocum
     for ps in &page_sections {
         collect_section_image_refs(&ps.section, ps.number, &mut resource_pages);
     }
+    // A picture that only hidden content shows is hidden with it.
+    resources.retain(|id, _| !referenced.contains_key(id) || resource_pages.contains_key(id));
 
     let mut images = Vec::new();
     let mut resource_map: HashMap<String, String> = HashMap::new();
@@ -208,9 +222,9 @@ fn convert_document(doc: UndocDocument, include_images: bool) -> Result<RawDocum
     })
 }
 
-fn sections_as_pages(sections: Vec<Section>) -> Result<Vec<PageSection>> {
+fn sections_as_pages(sections: Vec<(Visibility, Section)>) -> Result<Vec<PageSection>> {
     let mut out = Vec::with_capacity(sections.len());
-    for (idx, mut section) in sections.into_iter().enumerate() {
+    for (idx, (visibility, section)) in sections.into_iter().enumerate() {
         let number = u32::try_from(idx + 1).map_err(|_| Error::Backend {
             converter: CONVERTER_NAME.to_owned(),
             message: "section count overflow".to_owned(),
@@ -218,7 +232,7 @@ fn sections_as_pages(sections: Vec<Section>) -> Result<Vec<PageSection>> {
         let label = non_empty(section.name.clone());
         // undoc renders nothing for a hidden sheet or slide. Its page is kept and marked, as
         // `Calamine` does; hidden text on it is left out like anywhere else.
-        let hidden = match std::mem::take(&mut section.visibility) {
+        let hidden = match visibility {
             Visibility::Visible => None,
             Visibility::Hidden => Some("hidden"),
             Visibility::VeryHidden => Some("very_hidden"),
@@ -328,8 +342,8 @@ fn split_word_sections(sections: Vec<Section>) -> Result<Vec<PageSection>> {
 
 /// Word prints a footnote at the bottom of the page that refers to it, while undoc collects all
 /// notes at the end of their section. Move each footnote, and each comment (labels `c1`, `c2`, …),
-/// to the first page whose text refers to it. Endnotes (labels `e1`, `e2`, …) belong at the end and stay put, as do notes nothing refers
-/// to.
+/// to the first page whose text refers to it. Endnotes (labels `e1`, `e2`, …) belong at the end and
+/// stay put, as do notes nothing refers to.
 fn place_footnotes(pages: &mut [PageSection]) {
     let mut footnotes: Vec<(usize, Block)> = Vec::new();
     for (idx, page) in pages.iter_mut().enumerate() {
@@ -633,6 +647,89 @@ mod tests {
             assert!(page.markdown.contains("Shown text"), "{page:?}");
             assert!(!page.markdown.contains("secret"), "{page:?}");
         }
+    }
+
+    /// A run marked hidden in Word.
+    fn hidden_run(mut run: undoc::TextRun) -> undoc::TextRun {
+        run.style.hidden = true;
+        run
+    }
+
+    fn note(label: &str, text: &str) -> Block {
+        Block::Note {
+            label: label.to_owned(),
+            content: vec![Paragraph::with_text(text)],
+            comment: None,
+        }
+    }
+
+    #[test]
+    fn docx_hidden_text_decides_neither_pages_nor_the_place_of_notes() {
+        let mut doc = UndocDocument::new();
+        doc.format = FormatType::Docx;
+        let mut first = Paragraph::with_text("Page one text");
+        first.add_run(hidden_run(undoc::TextRun::note_reference("1")));
+        first.add_run(hidden_run(undoc::TextRun::note_reference("e1")));
+        let mut hidden_break = undoc::TextRun::plain("secret");
+        hidden_break.page_break = true;
+        first.add_run(hidden_run(hidden_break));
+        let mut second = Paragraph::with_text("Page two text");
+        second.add_run(undoc::TextRun::note_reference("1"));
+        let mut sec = Section::new(0);
+        sec.add_paragraph(first);
+        sec.add_block(Block::PageBreak);
+        sec.add_paragraph(second);
+        sec.add_block(note("1", "Shared footnote"));
+        sec.add_block(note("e1", "Hidden endnote"));
+        doc.add_section(sec);
+
+        let raw = convert_document(doc, true).unwrap();
+        let pages: Vec<&str> = raw.pages.iter().map(|p| p.markdown.as_str()).collect();
+        assert_eq!(
+            pages,
+            [
+                "Page one text",
+                "Page two text[^1]\n\n[^1]: Shared footnote",
+            ]
+        );
+    }
+
+    #[test]
+    fn hidden_pictures_are_left_out_and_do_not_count_as_references() {
+        let mut doc = UndocDocument::new();
+        doc.format = FormatType::Pptx;
+        for id in ["both", "hidden"] {
+            doc.resources.insert(
+                id.to_owned(),
+                Resource::new(undoc::ResourceType::Image, vec![0x89, b'P', b'N', b'G']),
+            );
+        }
+        for (idx, pictures) in [
+            vec![("both", false)],
+            vec![("both", true), ("hidden", true)],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut para = Paragraph::with_text("Slide text");
+            for (id, hidden) in pictures {
+                para.images.push(undoc::model::InlineImage {
+                    hidden,
+                    resource_id: id.to_owned(),
+                    alt_text: None,
+                    width: None,
+                    height: None,
+                });
+            }
+            let mut sec = Section::new(idx);
+            sec.add_paragraph(para);
+            doc.add_section(sec);
+        }
+
+        let raw = convert_document(doc, true).unwrap();
+        let pages: Vec<_> = raw.images.iter().map(|image| image.page).collect();
+        assert_eq!(pages, [Some(1)]);
+        assert!(!raw.pages[1].markdown.contains("!["), "{:?}", raw.pages[1]);
     }
 
     #[test]
