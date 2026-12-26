@@ -273,14 +273,14 @@ decrypts first (step 2).
 
 | Backend | Input | How pages are obtained | Images |
 |---|---|---|---|
-| `Unpdf` | PDF | `parse_bytes_with_options` → `Document.pages[i].number` (1-based) and `Page.images`; render each page; selection via `RenderOptions::with_page_list`, password via `ParseOptions::with_password` | yes |
+| `Unpdf` | PDF | `parse_bytes_with_options` → `Document.pages[i].number` (1-based) and `Page.images`; render each page; selection via `RenderOptions::with_page_list`; the pipeline decrypts, as unpdf refuses the owner password of files with RC4 or AES-128. Filled form fields (`form_fields.rs`, with lopdf) are a list at the end of their page | yes |
 | `PdfOxide` | PDF | `PdfDocument::from_bytes`, `to_markdown(page_index, &ConversionOptions)` per page (0-based index), `extract_images(page_index)`, `authenticate(password)` | yes |
-| `PdfLayout` | PDF | `pdf_oxide`'s `extract_chars(page_index)`; our own layout (6.2) as one fenced `text` block per page | no |
+| `PdfLayout` | PDF | `pdf_oxide`'s `extract_chars(page_index)`; our own layout (6.2) as one fenced `text` block per page; filled form fields as for `Unpdf` | no |
 | `Docling` | PDF, images, odt, rtf, epub, eml, msg | PDF: one conversion per page (`page_range(n, n)`), because docling joins paragraphs across page breaks and its memory grows with the pages read; the rest is `Whole`. Missing models are `MissingConfig` (docling would go on without OCR / with guessed tables) | yes (embedded export, then `localize_images_into`) |
 | `Undoc` | docx, xlsx, pptx, doc, xls, ppt | walk `undoc::Document.sections` (one per slide/sheet, with `name`) instead of parsing `<!-- slide N: … -->` comments; for docx/doc split at `Block::PageBreak` (`PageUnit::ExplicitBreak`) | yes (`Document.resources`) |
 | `Html` | html, xhtml | none: one `PageUnit::Whole` page. `htmd` (through `mkconvert`) with `head`/`script`/`style`/`template`/`noscript` skipped; `<title>` and `<meta name="author">` become metadata | `data:` URIs |
 | `Text` | txt, md | none: one `PageUnit::Whole` page, text passed through | `data:` URIs |
-| `Calamine` | ods, xlsx, xlsm, xlsb, xls | `sheets_metadata()` in tab order (VBA modules skipped): one `PageUnit::Sheet` page per sheet, labelled with its name; `## name` + the used range as a table (first non-empty row as header, cached formula values, ISO dates, `[h]:mm:ss` durations, 15 significant digits); hidden sheets kept with `extra.visibility`, chart/dialog/macro sheets as heading-only pages with `extra.sheet_type` | anchored pictures on their sheet; ODS pictures (no anchors in calamine) without a page |
+| `Calamine` | ods, xlsx, xlsm, xlsb, xls | `sheets_metadata()` in tab order (VBA modules skipped): one `PageUnit::Sheet` page per sheet, labelled with its name; `## name` + the used range as a table (first non-empty row as header, cached formula values, ISO dates and times (`09:30:00` for a time of day), `[h]:mm:ss` durations, 15 significant digits); hidden sheets kept with `extra.visibility`, chart/dialog/macro sheets as heading-only pages with `extra.sheet_type` | anchored pictures on their sheet; ODS pictures (no anchors in calamine) without a page |
 | `Csv` | csv, tsv | none: one `PageUnit::Whole` table. Delimiter: configured, tab for TSV, else detected among `,` `;` tab `|` (consistent field count over the first 20 records, most fields wins); encoding as `Text` | no |
 
 `Undoc` and `Calamine` both read xlsx/xls. Compared on a workbook with dates, formulas, a merged

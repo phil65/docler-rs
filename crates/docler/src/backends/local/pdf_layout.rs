@@ -6,6 +6,7 @@ use pdf_oxide::PdfDocument;
 use pdf_oxide::layout::TextChar;
 use secrecy::ExposeSecret as _;
 
+use super::form_fields::{append_fields, filled_fields};
 use super::page_layout::{Glyph, layout_text};
 use super::pdf_oxide::{map_error, open, page_indices};
 use crate::converter::{
@@ -22,8 +23,8 @@ const PDF_MIME: &str = "application/pdf";
 ///
 /// Meant for tables, invoices and other pages whose meaning is in where things stand:
 /// Markdown converters lose empty cells and merged headers there. Columns of prose stay side
-/// by side, and drawn things (ticked boxes, lines) are not in it. A page without text (a
-/// scan) is empty.
+/// by side, and drawn things (ticked boxes, lines) are not in it. The filled fields of a PDF
+/// form are a list after the code block. A page without text (a scan) is empty.
 #[derive(Debug, Clone, Default)]
 pub struct PdfLayout;
 
@@ -62,12 +63,12 @@ impl Converter for PdfLayout {
     }
 
     async fn convert_raw(&self, src: &Source, req: &Request) -> Result<RawDocument> {
-        let data = src.data.to_vec();
+        let data = src.data.clone();
         let password = req.password.as_ref().map(|s| s.expose_secret().to_owned());
         let requested_pages = req.resolved_pages().map(<[u32]>::to_vec);
 
         tokio::task::spawn_blocking(move || {
-            convert_blocking(data, password.as_deref(), requested_pages)
+            convert_blocking(&data, password.as_deref(), requested_pages)
         })
         .await
         .map_err(|e| Error::Backend {
@@ -78,14 +79,25 @@ impl Converter for PdfLayout {
 }
 
 fn convert_blocking(
-    data: Vec<u8>,
+    data: &[u8],
     password: Option<&str>,
     requested_pages: Option<Vec<u32>>,
 ) -> Result<RawDocument> {
-    let (doc, page_count) = open(data, password, CONVERTER_NAME)?;
+    let (doc, page_count) = open(data.to_vec(), password, CONVERTER_NAME)?;
+    let mut fields = if has_form(&doc) {
+        filled_fields(data, password)?
+    } else {
+        HashMap::new()
+    };
     let pages = page_indices(requested_pages, page_count)?
         .into_iter()
-        .map(|(number, index)| Ok(RawPage::new(number, page_markdown(&doc, index)?)))
+        .map(|(number, index)| {
+            let mut markdown = page_markdown(&doc, index)?;
+            if let Some(fields) = fields.remove(&number) {
+                append_fields(&mut markdown, &fields);
+            }
+            Ok(RawPage::new(number, markdown))
+        })
         .collect::<Result<Vec<_>>>()?;
     Ok(RawDocument {
         pages,
@@ -94,13 +106,17 @@ fn convert_blocking(
     })
 }
 
+fn has_form(doc: &PdfDocument) -> bool {
+    let catalog = doc.catalog().ok();
+    let catalog = catalog.as_ref().and_then(|catalog| catalog.as_dict());
+    catalog.is_some_and(|catalog| catalog.contains_key("AcroForm"))
+}
+
 fn page_markdown(doc: &PdfDocument, page_index: usize) -> Result<String> {
     let error = |err| map_error(err, CONVERTER_NAME);
-    let (x0, y0, x1, y1) = doc.get_page_media_box(page_index).map_err(error)?;
-    let on_page = |c: &TextChar| {
-        (x0.min(x1)..=x0.max(x1)).contains(&c.origin_x)
-            && (y0.min(y1)..=y0.max(y1)).contains(&c.origin_y)
-    };
+    // The part of the page that a viewer shows: without crop marks and the like around it
+    let (x0, y0, x1, y1) = doc.get_page_visible_box(page_index).map_err(error)?;
+    let on_page = |c: &TextChar| (x0..=x1).contains(&c.origin_x) && (y0..=y1).contains(&c.origin_y);
     let chars = doc.extract_chars(page_index).map_err(error)?;
     let chars: Vec<&TextChar> = chars.iter().filter(|c| on_page(c)).collect();
     let flips = Flips::of(&chars);
@@ -224,7 +240,52 @@ fn code_block(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use lopdf::{Object, Stream, dictionary};
+
     use super::*;
+    use crate::convert;
+
+    #[tokio::test]
+    async fn text_outside_of_the_crop_box_is_left_out() {
+        let page_with = async |crop_box: Option<[i64; 4]>| {
+            let mut pdf = lopdf::Document::with_version("1.5");
+            let text = b"BT /F1 12 Tf 72 700 Td (shown) Tj 0 80 Td (crop mark) Tj ET";
+            let content = pdf.add_object(Stream::new(dictionary! {}, text.to_vec()));
+            let font = dictionary! {
+                "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+            };
+            let pages = pdf.new_object_id();
+            let page = pdf.add_object(dictionary! {
+                "Type" => "Page",
+                "Parent" => pages,
+                "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+                "Contents" => content,
+            });
+            let array = |values: [i64; 4]| values.map(Object::from).to_vec();
+            // Pages inherit both boxes
+            let mut tree = dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page.into()],
+                "Count" => 1,
+                "MediaBox" => array([0, 0, 612, 792]),
+            };
+            if let Some(crop_box) = crop_box {
+                tree.set("CropBox", array(crop_box));
+            }
+            pdf.objects.insert(pages, tree.into());
+            let catalog = pdf.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages });
+            pdf.trailer.set("Root", catalog);
+            let mut data = Vec::new();
+            pdf.save_to(&mut data).unwrap();
+            let src = Source::from_bytes(data, PDF_MIME);
+            let doc = convert(&PdfLayout, src, &Request::default()).await.unwrap();
+            doc.pages[0].markdown.clone()
+        };
+        assert_eq!(page_with(None).await, "```text\ncrop mark\nshown\n```");
+        for cropped in [[20, 20, 592, 772], [592, 772, 20, 20]] {
+            assert_eq!(page_with(Some(cropped)).await, "```text\nshown\n```");
+        }
+    }
 
     #[test]
     fn a_code_block_is_not_closed_by_its_text() {

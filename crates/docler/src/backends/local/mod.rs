@@ -8,6 +8,8 @@ pub mod docling;
 pub mod docling_models;
 #[cfg(any(feature = "html", feature = "text", feature = "docling"))]
 mod embedded_images;
+#[cfg(any(feature = "unpdf", feature = "pdf-oxide"))]
+mod form_fields;
 #[cfg(feature = "html")]
 pub mod html;
 #[cfg(feature = "pdf-inspector")]
