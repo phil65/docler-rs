@@ -1,16 +1,22 @@
 <!-- docler:page_break {"next_page":1} -->
 
-process engine. This diagram is useful, if you want to scope the process, get a basic understanding of the flow, and talk about the main steps, but not if you want to dig into the details for discussing process improvements or even software driven support of the process. **6.2**
+process engine. This diagram is useful, if you want to scope the process, get a basic understanding of the flow, and talk
 
-## Detailed Collaboration and Choreography
+about the main steps, but not if you want to dig into the details for discussing process improvements or even software
 
-We can take a closer look at the ping-pong-game of account manager, support agents and software developer by switching from a single-pool-model to a collaboration diagram, as shown above. We can now see some more details about the particular processes each participant fulfills, e.g., the dialogue between the account manager and the customer for clarifying the customer's problem, or the fact that the 2
+driven support of the process.
 
-nd
+**6.2 Detailed Collaboration and Choreography**
 
-level support agent will insert a request for a feature in the
+We can take a closer look at the ping-pong-game of account manager, support agents and software developer by
 
-BPMN 2.0 by Example, Version 1.0  **9**
+switching from a single-pool-model to a collaboration diagram, as shown above. We can now see some more details
+
+about the particular processes each participant fulfills, e.g., the dialogue between the account manager and the customer
+
+for clarifying the customer's problem, or the fact that the 2nd level support agent will insert a request for a feature in the
+
+BPMN 2.0 by Example, Version 1.0 **9**
 
 **Figure 6.2: Incident Management as detailed collaboration**
 
@@ -20,25 +26,33 @@ Key account manager 1st Level Support Agent
 
 issue
 
-Handle 1st level issue
+Handle 1st
+
+level issue
 
 Provide
 
 feedback for
 
-account manager 2nd level support agent
+account
+
+manager 2nd level support agent
 
 Ticket
 
 received
 
-Handle 2nd level issue
+Handle 2nd
+
+level issue
 
 Unsure?
 
 Provide
 
-feedback for 1st level support
+feedback for 1st level
+
+support
 
 Ask developer
 
@@ -48,11 +62,15 @@ Request from
 
 support
 
-Examine problem
+Examine
+
+problem
 
 Provide
 
-feedback for 2nd level support
+feedback for 2nd level
+
+support
 
 no
 
@@ -62,23 +80,35 @@ Customer has
 
 a problem
 
-Get problem description
+Get problem
 
-Can handleIt myself?
+description
 
-Explain solution
+Can handle
+
+It myself?
+
+Explain
+
+solution
 
 Ask 1st level
 
 support
 
-Answerreceived
+Answer
+
+received
 
 no
 
 yes
 
-Sometimes opinion of development is needed
+Sometimes opinion
+
+of development is
+
+needed
 
 Result?
 
@@ -90,11 +120,15 @@ Ask 2nd level
 
 support
 
-Answerrecevied 2nd level
+Answer
+
+recevied 2nd level
 
 issue
 
-Answerreceived
+Answer
+
+received
 
 Result?
 
@@ -104,13 +138,21 @@ resolved
 
 Insert into
 
-product backlog
+product
+
+backlog
 
 Fix in
 
 Next release
 
-Some issues cannot get fixed right now but should be fixed in next release
+Some issues cannot
+
+get fixed right now
+
+but should be fixed
+
+in next release
 
 
 <!-- docler:page_break {"next_page":2} -->
@@ -163,7 +205,9 @@ Key Account Manager
 
 issue
 
-Ask 1st level support 2nd level support agent
+Ask 1st level support
+
+2nd level support agent
 
 1st level support agent
 
@@ -171,11 +215,15 @@ issue
 
 Ask 2nd level support
 
-Software developer 2nd level support agent
+Software developer
+
+2nd level support agent
 
 issue
 
-Ask developer 2nd level support agent
+Ask developer
+
+2nd level support agent
 
 1st level support agent
 
@@ -201,7 +249,9 @@ yes
 
 Issue
 
-resolved 2nd level
+resolved
+
+2nd level
 
 issue
 
@@ -209,7 +259,9 @@ Unsure?
 
 no
 
-Software developer 2nd level support agent
+Software developer
+
+2nd level support agent
 
 feedback
 
@@ -234,23 +286,25 @@ Problem
 
 <!-- docler:page_break {"next_page":3} -->
 
-**6.3**
+**6.3 Human-driven vs. system-driven control flows**
 
-**Human-driven vs. system-driven control flows**
+If we imagine we are realizing a project for automating the incident management process, we could now decide which
 
-If we imagine we are realizing a project for automating the incident management process, we could now decide which parts of it should be actually executed in a process engine, and which parts should remain human-driven. In this scenario we decided that the account manager should not be bothered with web forms or task lists, he should just send an email if he wants to report a customer's problem, and receive an email when the process has completed. The same idea applies for the software developer: Let us assume the 2
+parts of it should be actually executed in a process engine, and which parts should remain human-driven. In this scenario
 
-nd
+we decided that the account manager should not be bothered with web forms or task lists, he should just send an email if
 
-level support agent sits in the same room as the developers. Maybe it is
+he wants to report a customer's problem, and receive an email when the process has completed. The same idea applies for
 
-more efficient if the support agent just walks over to the developer and talks about the issue, rather than playing some time consuming ping-pong-game with task assignments. Therefore, we want to keep this part of the incident management human driven as well: no process engine driving the collaboration between 2
+the software developer: Let us assume the 2nd level support agent sits in the same room as the developers. Maybe it is
 
-nd
+more efficient if the support agent just walks over to the developer and talks about the issue, rather than playing some
 
-level support and software developers. But
+time consuming ping-pong-game with task assignments. Therefore, we want to keep this part of the incident management
 
-BPMN 2.0 by Example, Version 1.0  **11**
+human driven as well: no process engine driving the collaboration between 2nd level support and software developers. But
+
+BPMN 2.0 by Example, Version 1.0 **11**
 
 **Figure 6.4: Incident Management with human-driven and system-driven pools**
 
@@ -274,7 +328,9 @@ Result?
 
 Send mail to
 
-account manager
+account
+
+manager
 
 Close ticket
 
@@ -282,7 +338,9 @@ edit 2nd level ticket
 
 Result?
 
-Insert issue into product
+Insert issue
+
+into product
 
 backlog 1st Level Support Agent
 
@@ -292,7 +350,9 @@ received
 
 Classify ticket
 
-Handle 1st level issue
+Handle 1st
+
+level issue
 
 Document 1st
 
@@ -302,7 +362,9 @@ Ticket
 
 received
 
-Handle 2nd level issue
+Handle 2nd
+
+level issue
 
 Unsure?
 
@@ -318,11 +380,15 @@ Request from
 
 support
 
-Examine problem
+Examine
+
+problem
 
 Provide
 
-feedback for 2nd level support
+feedback for 2nd level
+
+support
 
 no
 
@@ -340,23 +406,33 @@ Customer has
 
 a problem
 
-Get problem description
+Get problem
+
+description
 
 Can handle
 
 myself?
 
-Explain solution
+Explain
+
+solution
 
 Send mail to
 
 support system
 
-Answerreceived
+Answer
+
+received
 
 no
 
 yes
 
-Sometimes opinion of development is needed
+Sometimes opinion
+
+of development is
+
+needed
 

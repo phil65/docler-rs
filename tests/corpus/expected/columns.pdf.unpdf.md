@@ -18,8 +18,6 @@ River flow were recorded at every station. The values in this section are illust
 
 Weather were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 3 notes that the measurements stayed within the  expected  range  for  the  season.  Weather  were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 3 notes that the measurements stayed within the expected range for the season. Weather were recorded at every station. The  values  in this section  are  illustrative  and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 3 notes that the measurements stayed within the expected range for the season.
 
-Page 1
-
 ## 4. Wildlife
 
 Wildlife were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 4 notes that the measurements stayed within the  expected  range  for  the  season.  Wildlife  were recorded at every station. The values in this section are illustrative and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 4 notes that the measurements stayed within the expected range for the season. Wildlife were recorded at every station. The  values  in this section  are  illustrative  and repeat a simple pattern so the text is long enough to fill both columns of the page. Observation 4 notes that the measurements stayed within the expected range for the season.

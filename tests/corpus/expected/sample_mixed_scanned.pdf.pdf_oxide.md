@@ -1,82 +1,98 @@
 <!-- docler:page_break {"next_page":1} -->
 
-BPMN 2.0 by Example, Version 1.0 for clarifying the customer's problem, or the fact that the 2 about the particular processes each participant fulfills, e.g., the dialogue between the account manager and the customer switching from a single-pool-model to a collaboration diagram, as shown above. We can now see some more details We can take a closer look at the ping-pong-game of account manager, support agents and software developer by **Figure 6.2: Incident Management as detailed collaboration**
+process engine. This diagram is useful, if you want to scope the process, get a basic understanding of the flow, and talk about the main steps, but not if you want to dig into the details for discussing process improvements or even software driven support of the process.
 
-**6.2** driven support of the process. about the main steps, but not if you want to dig into the details for discussing process improvements or even software process engine. This diagram is useful, if you want to scope the process, get a basic understanding of the flow, and talk  Software developer 2nd level support agent
+**6.2 Detailed Collaboration and Choreography**
 
-1st Level Support Agent
+Explain yes
 
-Key account manager
+solution
 
-VIP customer
+Answer received
 
-Request from
+Get problem
 
-Customer has support
+no
 
-a problem
-
-received Ticket
-
-issue
-
-## Detailed Collaboration and Choreography
-
-neededof development is Sometimes opinion  Handle 2nd
-
-level issueHandle 1st
-
-Get problem  Examine
-
-level issue
-
-description problem 2nd level Result? issue
-
-Can handleIt myself? Unsure? yes feedback for  2nd level
-
-resolved
-
-support Provide
-
-Issue
-
-no no
-
-Ask developer
-
-Ask 2nd level  support
-
-yes receivedAnswer
-
-Ask 1st level  receviedAnswer
+Ask 1st level description
 
 support
 
-nd level support agent will insert a request for a feature in the
+Customer has a problem
 
-feedback for  manager
-
-received
-
-account Provide
-
-Answer
-
-Next release
-
-Fix in
+Can handle It myself?
 
 Result?
 
-Insert into
+Provide Handle 1st
 
-solutionExplain  backlogproduct
+Issue
 
-resolved Issue
+feedback for level issue
 
-in next releasebut should be fixed get fixed right now Some issues cannot  feedback for  support1st level Provide
+resolved
 
-**9**
+account
+
+issue
+
+Answer manager
+
+VIP customer
+
+Key account manager 2nd level issue
+
+Ask 2nd level support 1st Level Support Agent
+
+Unsure?
+
+Handle 2nd
+
+no level issue
+
+Ticket received
+
+yes
+
+Sometimes opinion of development is needed 2nd level support agent
+
+Examine problem
+
+Request from support
+
+Software developer
+
+**Figure 6.2: Incident Management as detailed collaboration**
+
+We can take a closer look at the ping-pong-game of account manager, support agents and software developer by switching from a single-pool-model to a collaboration diagram, as shown above. We can now see some more details about the particular processes each participant fulfills, e.g., the dialogue between the account manager and the customer for clarifying the customer's problem, or the fact that the 2
+
+BPMN 2.0 by Example, Version 1.0 **9**
+
+Ask developer
+
+Provide feedback for 2nd level support
+
+recevied
+
+Answer received
+
+Result?
+
+Provide Issue
+
+feedback for resolved 1st level support
+
+Fix in Next release Insert into
+
+product
+
+Some issues cannot
+
+backlog
+
+get fixed right now but should be fixed in next release
+
+nd level support agent will insert a request for a feature in the
 
 
 <!-- docler:page_break {"next_page":2} -->

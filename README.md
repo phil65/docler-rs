@@ -83,8 +83,9 @@ and Azure varies by model/region).*
 
 > **Note on `Calamine` and `Csv`:** each sheet is a page named after it (`## name` + a table of
 > the used range, first non-empty row as header, cached formula values, ISO dates). Hidden sheets
-> are kept and flagged in `page.extra.visibility`. `Undoc` also reads xlsx/xls; `Calamine` adds
-> ods/xlsb/xlsm, hidden-sheet flags and pictures. CSV becomes one table; the delimiter is
+> are kept and flagged in `page.extra.visibility`. `Undoc` also reads xlsx/xls and flags hidden
+> sheets and slides the same way; it writes numbers as their cells show them (`3,500`, `25%`), where
+> `Calamine` gives the plain value. `Calamine` adds ods/xlsb/xlsm and pictures. CSV becomes one table; the delimiter is
 > detected (`,` `;` tab `|`) unless configured (`{"type": "csv", "delimiter": "semicolon"}`).
 
 <!-- --8<-- [end:backends] -->

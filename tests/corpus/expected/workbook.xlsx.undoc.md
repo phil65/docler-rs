@@ -16,9 +16,9 @@
 
 | Name | Team | Share |
 | --- | --- | --- |
-| Zoë Müller | Field | 0.4 |
-| Ana Ruiz | Office | 0.35 |
-| 李 明 | Lab | 0.25 |
+| Zoë Müller | Field | 40% |
+| Ana Ruiz | Office | 35% |
+| 李 明 | Lab | 25% |
 
 <!-- docler:page_break {"name":"Notes","next_page":3} -->
 

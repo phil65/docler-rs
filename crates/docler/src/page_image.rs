@@ -137,6 +137,7 @@ fn render_page(parser: &PdfParser, page: u32, options: &PageImageOptions) -> Res
     let raster_options = RasterOptions {
         dpi: options.dpi * shrink,
         region: PageRegion::Crop,
+        ..RasterOptions::default()
     };
     let start = Instant::now();
     // Called before each step of the painting

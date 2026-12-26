@@ -5,6 +5,8 @@ use std::path::Path;
 use async_trait::async_trait;
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
+use serde_json::Value;
+use undoc::model::Visibility;
 use undoc::render::{
     RenderOptions as UndocRenderOptions, SectionMarkerStyle, render_section_to_string,
 };
@@ -37,6 +39,9 @@ const SUPPORTED_MIMES: [&str; 6] = [
 /// Supports `.docx`, `.doc`, `.xlsx`, `.xls`, `.pptx`, and `.ppt`:
 /// - Slides (`.pptx`, `.ppt`) and worksheets (`.xlsx`, `.xls`) map 1-to-1 to `undoc::Document::sections`.
 /// - Word documents (`.docx`, `.doc`) split at explicit [`Block::PageBreak`] boundaries.
+///
+/// Hidden sheets and slides are kept, with `extra.visibility` set to `"hidden"` / `"very_hidden"`.
+/// Hidden text is left out. Comments are written after the text, cell or slide they are on.
 #[derive(Debug, Clone, Default)]
 pub struct Undoc;
 
@@ -105,6 +110,8 @@ fn convert_bytes_sync(data: &[u8], include_images: bool) -> Result<RawDocument> 
 struct PageSection {
     number: u32,
     label: Option<String>,
+    /// How a sheet or slide is hidden, `None` if it is shown.
+    hidden: Option<&'static str>,
     section: Section,
 }
 
@@ -173,15 +180,18 @@ fn convert_document(doc: UndocDocument, include_images: bool) -> Result<RawDocum
             strip_unresolved_images(&mut ps.section, &resource_map);
         }
 
-        // Pass `section_index = 0` so `render_section_to_string` renders each page standalone
-        // without prepending `\n---\n\n` separators before subsequent slide/sheet headings.
+        // Each page stands alone: `follows = false` leaves out the `---` before a slide or sheet.
         let markdown =
-            render_section_to_string(&ps.section, 0, format, &render_opts, &resource_map)
+            render_section_to_string(&ps.section, 0, false, format, &render_opts, &resource_map)
                 .trim()
                 .to_owned();
 
         let mut page = RawPage::new(ps.number, markdown);
         page.label = ps.label.take();
+        if let Some(hidden) = ps.hidden {
+            page.extra
+                .insert("visibility".to_owned(), Value::from(hidden));
+        }
         pages.push(page);
     }
 
@@ -200,15 +210,23 @@ fn convert_document(doc: UndocDocument, include_images: bool) -> Result<RawDocum
 
 fn sections_as_pages(sections: Vec<Section>) -> Result<Vec<PageSection>> {
     let mut out = Vec::with_capacity(sections.len());
-    for (idx, section) in sections.into_iter().enumerate() {
+    for (idx, mut section) in sections.into_iter().enumerate() {
         let number = u32::try_from(idx + 1).map_err(|_| Error::Backend {
             converter: CONVERTER_NAME.to_owned(),
             message: "section count overflow".to_owned(),
         })?;
         let label = non_empty(section.name.clone());
+        // undoc renders nothing for a hidden sheet or slide. Its page is kept and marked, as
+        // `Calamine` does; hidden text on it is left out like anywhere else.
+        let hidden = match std::mem::take(&mut section.visibility) {
+            Visibility::Visible => None,
+            Visibility::Hidden => Some("hidden"),
+            Visibility::VeryHidden => Some("very_hidden"),
+        };
         out.push(PageSection {
             number,
             label,
+            hidden,
             section,
         });
     }
@@ -223,14 +241,10 @@ fn flush_word_page(out: &mut Vec<PageSection>, current_blocks: &mut Vec<Block>) 
     out.push(PageSection {
         number,
         label: None,
+        hidden: None,
         section: Section {
-            index: 0,
-            name: None,
             content: std::mem::take(current_blocks),
-            header: None,
-            footer: None,
-            notes: None,
-            background_image: None,
+            ..Section::new(0)
         },
     });
     Ok(())
@@ -299,14 +313,11 @@ fn split_word_sections(sections: Vec<Section>) -> Result<Vec<PageSection>> {
         out.push(PageSection {
             number,
             label: None,
+            hidden: None,
             section: Section {
-                index: 0,
-                name: None,
                 content: current_blocks,
-                header: None,
-                footer: None,
                 notes: (!current_notes.is_empty()).then_some(current_notes),
-                background_image: None,
+                ..Section::new(0)
             },
         });
     }
@@ -316,8 +327,8 @@ fn split_word_sections(sections: Vec<Section>) -> Result<Vec<PageSection>> {
 }
 
 /// Word prints a footnote at the bottom of the page that refers to it, while undoc collects all
-/// notes at the end of their section. Move each footnote to the first page whose text refers to
-/// it. Endnotes (labels `e1`, `e2`, …) belong at the end and stay put, as do notes nothing refers
+/// notes at the end of their section. Move each footnote, and each comment (labels `c1`, `c2`, …),
+/// to the first page whose text refers to it. Endnotes (labels `e1`, `e2`, …) belong at the end and stay put, as do notes nothing refers
 /// to.
 fn place_footnotes(pages: &mut [PageSection]) {
     let mut footnotes: Vec<(usize, Block)> = Vec::new();
@@ -558,6 +569,7 @@ mod tests {
             sec.add_block(Block::Note {
                 label: label.to_owned(),
                 content: vec![Paragraph::with_text(text)],
+                comment: None,
             });
         }
         doc.add_section(sec);
@@ -589,6 +601,63 @@ mod tests {
     }
 
     #[test]
+    fn hidden_sheets_are_kept_and_marked_without_hidden_text() {
+        let mut doc = UndocDocument::new();
+        doc.format = FormatType::Pptx;
+        for (idx, visibility) in [
+            Visibility::Visible,
+            Visibility::Hidden,
+            Visibility::VeryHidden,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut para = Paragraph::with_text("Shown text");
+            let mut run = undoc::TextRun::plain("secret");
+            run.style.hidden = true;
+            para.add_run(run);
+            let mut sec = Section::with_name(idx, format!("Slide {idx}"));
+            sec.visibility = visibility;
+            sec.add_paragraph(para);
+            doc.add_section(sec);
+        }
+
+        let raw = convert_document(doc, true).unwrap();
+        let marks: Vec<_> = raw
+            .pages
+            .iter()
+            .map(|page| page.extra.get("visibility").and_then(Value::as_str))
+            .collect();
+        assert_eq!(marks, [None, Some("hidden"), Some("very_hidden")]);
+        for page in &raw.pages {
+            assert!(page.markdown.contains("Shown text"), "{page:?}");
+            assert!(!page.markdown.contains("secret"), "{page:?}");
+        }
+    }
+
+    #[test]
+    fn docx_comments_move_to_the_page_that_refers_to_them() {
+        let mut doc = UndocDocument::new();
+        doc.format = FormatType::Docx;
+        let mut first = Paragraph::with_text("Due Friday");
+        first.add_run(undoc::TextRun::note_reference("c1"));
+        let mut sec = Section::new(0);
+        sec.add_paragraph(first);
+        sec.add_block(Block::PageBreak);
+        sec.add_paragraph(Paragraph::with_text("Page two text"));
+        sec.add_block(Block::Note {
+            label: "c1".to_owned(),
+            content: vec![Paragraph::with_text("Which Friday?")],
+            comment: Some(undoc::model::Comment::default()),
+        });
+        doc.add_section(sec);
+
+        let raw = convert_document(doc, true).unwrap();
+        assert!(raw.pages[0].markdown.contains("Which Friday?"));
+        assert!(!raw.pages[1].markdown.contains("Which Friday?"));
+    }
+
+    #[test]
     fn docx_footnote_references_stay_in_paragraphs_with_page_breaks() {
         let mut doc = UndocDocument::new();
         doc.format = FormatType::Docx;
@@ -605,6 +674,7 @@ mod tests {
             sec.add_block(Block::Note {
                 label: label.to_owned(),
                 content: vec![Paragraph::with_text(text)],
+                comment: None,
             });
         }
         doc.add_section(sec);
@@ -670,6 +740,7 @@ mod tests {
         });
         let mut p1 = Paragraph::with_text("Welcome");
         p1.images.push(InlineImage {
+            hidden: false,
             resource_id: "rId2".to_owned(),
             alt_text: Some("Logo".to_owned()),
             width: None,
@@ -681,6 +752,7 @@ mod tests {
         let mut s2 = Section::with_name(1, "Summary");
         let mut p2 = Paragraph::with_text("Done");
         p2.images.push(InlineImage {
+            hidden: false,
             resource_id: "rId2".to_owned(),
             alt_text: Some("Logo".to_owned()),
             width: None,
@@ -688,6 +760,7 @@ mod tests {
         });
         // Missing resource ID must be stripped rather than leaving a dangling reference
         p2.images.push(InlineImage {
+            hidden: false,
             resource_id: "rIdMissing".to_owned(),
             alt_text: Some("Broken".to_owned()),
             width: None,

@@ -6,7 +6,7 @@ Corpus Author
 
 ## Summary
 
-The field team visited **twelve sites** in the third quarter. Two sites were *closed for* *maintenance*; the rest reported normal operation.1 Full data is available at [the project page](https://example.org/field-report).
+The field team visited **twelve sites** in the third quarter. Two sites were *closed for maintenance*; the rest reported normal operation.1 Full data is available at [the project page](https://example.org/field-report).
 
 ### Findings
 

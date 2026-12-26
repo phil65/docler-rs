@@ -56,15 +56,15 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 
 | Feature | Backend | Kind | Crate (verified 2026-12-02) |
 |---|---|---|---|
-| `unpdf` | `Unpdf` | local PDF | `unpdf 0.58` (MIT) — `default-features = false` (defaults pull `ai`/`refine`) |
-| `pdf-oxide` | `PdfOxide`, `PdfLayout` | local PDF | `pdf_oxide 0.3.78` (MIT/Apache-2.0) — ~141 crates in its tree, the heaviest local backend |
+| `unpdf` | `Unpdf` | local PDF | `unpdf 0.65` (MIT) — `default-features = false` (defaults pull `ai`/`refine`) |
+| `pdf-oxide` | `PdfOxide`, `PdfLayout` | local PDF | `pdf_oxide 0.3.82` (MIT/Apache-2.0) — ~141 crates in its tree, the heaviest local backend |
 | `pdf-inspector` | `OcrClassifier` (not a converter) | per-page "needs OCR" classifier for `HybridPdf` and `docler-rs info` | `pdf-inspector 1.27` (MIT) — default features are empty; never enable `ocr` (pulls ort/pdfium) |
-| `undoc` | `Undoc` | local Office: docx/xlsx/pptx/doc/xls/ppt | `undoc 0.32` (MIT) — `default-features = false` + the format features |
+| `undoc` | `Undoc` | local Office: docx/xlsx/pptx/doc/xls/ppt | `undoc 0.38` (MIT) — `default-features = false` + the format features |
 | `html` | `Html` | local HTML / XHTML | `mkconvert 4.1` (MIT) with only `html` (`htmd`, `mdream`) + `encoding_rs 0.8` |
 | `text` | `Text` | local plain text / Markdown (passthrough) | `encoding_rs 0.8` |
-| `calamine` | `Calamine` | local spreadsheets: ods/xlsx/xlsm/xlsb/xls | `calamine 0.39` (MIT) — features `dates`, `picture`; +7 crates over the defaults (shares zip/XML with `undoc`) |
+| `calamine` | `Calamine` | local spreadsheets: ods/xlsx/xlsm/xlsb/xls | `calamine 0.41` (MIT) — features `dates`, `picture`; +7 crates over the defaults (shares zip/XML with `undoc`) |
 | `csv` | `Csv` | local CSV / TSV | `csv 1` (MIT/Unlicense) + `encoding_rs` — +3 crates |
-| `docling` | `Docling` | local, with models: PDF, images, odt/rtf/epub/eml/msg. Not in `local` / `all` | `docling 2.114` (MIT) with only `pdf` — ONNX Runtime linked in, +65 MB; `docling-dynamic` (the Python wheels) loads it from `ORT_DYLIB_PATH`, +36 MB. Models: `docler-rs models download`, a fixed snapshot of docling.rs' release |
+| `docling` | `Docling` | local, with models: PDF, images, odt/rtf/epub/eml/msg. Not in `local` / `all` | `docling 2.117` (MIT) with only `pdf` — ONNX Runtime linked in, +65 MB; `docling-dynamic` (the Python wheels) loads it from `ORT_DYLIB_PATH`, +36 MB. Models: `docler-rs models download`, a fixed snapshot of docling.rs' release |
 | `datalab` | `DataLab` | remote | `reqwest` |
 | `upstage` | `Upstage` | remote | `reqwest` |
 | `docling-serve` | `DoclingServe` | remote (self-hosted `docling-serve` v1) | `reqwest` |
@@ -72,7 +72,7 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 | `azure` | `AzureDocIntelligence` | remote | `reqwest` |
 | `llamaparse` | `LlamaParse` | remote | `reqwest` |
 | `hybrid` | `HybridPdf` | classifier + local text converter + remote OCR converter | — |
-| `render` | `render_pages` (not a converter) | PDF pages as images | `unpdf 0.58` with `raster`, `standard-fonts` — +21 crates |
+| `render` | `render_pages` (not a converter) | PDF pages as images | `unpdf 0.65` with `raster`, `standard-fonts` — +21 crates |
 | `config` | serde config + JSON schema | — | `serde`, `schemars` |
 | `local` / `remote` / `all` | bundles | — | — |
 
@@ -273,19 +273,20 @@ decrypts first (step 2).
 
 | Backend | Input | How pages are obtained | Images |
 |---|---|---|---|
-| `Unpdf` | PDF | `parse_bytes_with_options` → `Document.pages[i].number` (1-based) and `Page.images`; render each page; selection via `RenderOptions::with_page_list`; the pipeline decrypts, as unpdf refuses the owner password of files with RC4 or AES-128. Filled form fields (`form_fields.rs`, with lopdf) are a list at the end of their page | yes |
+| `Unpdf` | PDF | `parse_bytes_with_options` → `Document.pages[i].number` (1-based) and `Page.images`; render each page; selection via `RenderOptions::with_page_list`; the pipeline decrypts, as unpdf refuses the owner password of files with RC4 or AES-128. Filled form fields (`form_fields.rs`, with lopdf) are a list at the end of their page. `label` is the printed page number; `extra.unseen_text` and `extra.damaged_fonts` pass on what unpdf reports | yes |
 | `PdfOxide` | PDF | `PdfDocument::from_bytes`, `to_markdown(page_index, &ConversionOptions)` per page (0-based index), `extract_images(page_index)`, `authenticate(password)` | yes |
 | `PdfLayout` | PDF | `pdf_oxide`'s `extract_chars(page_index)`; our own layout (6.2) as one fenced `text` block per page; filled form fields as for `Unpdf` | no |
 | `Docling` | PDF, images, odt, rtf, epub, eml, msg | PDF: one conversion per page (`page_range(n, n)`), because docling joins paragraphs across page breaks and its memory grows with the pages read; the rest is `Whole`. Missing models are `MissingConfig` (docling would go on without OCR / with guessed tables) | yes (embedded export, then `localize_images_into`) |
-| `Undoc` | docx, xlsx, pptx, doc, xls, ppt | walk `undoc::Document.sections` (one per slide/sheet, with `name`) instead of parsing `<!-- slide N: … -->` comments; for docx/doc split at `Block::PageBreak` (`PageUnit::ExplicitBreak`) | yes (`Document.resources`) |
+| `Undoc` | docx, xlsx, pptx, doc, xls, ppt | walk `undoc::Document.sections` (one per slide/sheet, with `name`) instead of parsing `<!-- slide N: … -->` comments; for docx/doc split at `Block::PageBreak` (`PageUnit::ExplicitBreak`); hidden sheets and slides kept with `extra.visibility`, hidden text left out; comments at the text, cell or slide they are on | yes (`Document.resources`) |
 | `Html` | html, xhtml | none: one `PageUnit::Whole` page. `htmd` (through `mkconvert`) with `head`/`script`/`style`/`template`/`noscript` skipped; `<title>` and `<meta name="author">` become metadata | `data:` URIs |
 | `Text` | txt, md | none: one `PageUnit::Whole` page, text passed through | `data:` URIs |
 | `Calamine` | ods, xlsx, xlsm, xlsb, xls | `sheets_metadata()` in tab order (VBA modules skipped): one `PageUnit::Sheet` page per sheet, labelled with its name; `## name` + the used range as a table (first non-empty row as header, cached formula values, ISO dates and times (`09:30:00` for a time of day), `[h]:mm:ss` durations, 15 significant digits); hidden sheets kept with `extra.visibility`, chart/dialog/macro sheets as heading-only pages with `extra.sheet_type` | anchored pictures on their sheet; ODS pictures (no anchors in calamine) without a page |
 | `Csv` | csv, tsv | none: one `PageUnit::Whole` table. Delimiter: configured, tab for TSV, else detected among `,` `;` tab `|` (consistent field count over the first 20 records, most fields wins); encoding as `Text` | no |
 
 `Undoc` and `Calamine` both read xlsx/xls. Compared on a workbook with dates, formulas, a merged
-cell, a hidden sheet and an offset range (2026-12-03) they give the same values; `Calamine`
-additionally flags hidden sheets, extracts anchored pictures, trims the leading empty columns
+cell, a hidden sheet and an offset range they give the same values, but since undoc 0.35 `Undoc`
+writes numbers as their cells show them (`3,500`, `25%`), `Calamine` the plain ones. `Calamine`
+additionally extracts anchored pictures, trims the leading empty columns
 of an offset range, and reads ods/xlsb/xlsm. `Undoc` stays the Office default (one converter for
 docx/pptx/xlsx); route spreadsheets to `Calamine` where those matter.
 

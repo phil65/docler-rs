@@ -15,7 +15,7 @@
       "number": 1
     },
     {
-      "chars": 133,
+      "chars": 131,
       "extra": {},
       "label": "People",
       "needs_ocr": null,
@@ -23,7 +23,9 @@
     },
     {
       "chars": 54,
-      "extra": {},
+      "extra": {
+        "visibility": "hidden"
+      },
       "label": "Notes",
       "needs_ocr": null,
       "number": 3

@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use async_trait::async_trait;
 use bytes::Bytes;
 use secrecy::ExposeSecret as _;
+use serde_json::{Map, Value, json};
 use unpdf::render::{BlockRenderer, CleanupPipeline};
 use unpdf::{Block, CleanupPreset, PageSelection, ParseOptions, RenderOptions, Resource};
 
@@ -16,6 +17,10 @@ const CONVERTER_NAME: &str = "unpdf";
 const PDF_MIME: &str = "application/pdf";
 
 /// Local pure-Rust PDF converter backed by [`unpdf`].
+///
+/// A page's `label` is the page number printed on it. `extra.unseen_text` lists text of the page
+/// that a viewer doesn't show (invisible, tiny, covered, in the color of the background), with the
+/// `reason`: it is in the Markdown, too. `extra.damaged_fonts` names fonts whose text can be wrong.
 #[derive(Debug, Clone, Default)]
 pub struct Unpdf;
 
@@ -169,7 +174,10 @@ fn convert_blocking(
             if let Some(fields) = fields.remove(&page.number) {
                 append_fields(&mut markdown, &fields);
             }
-            RawPage::new(page.number, markdown)
+            let mut raw = RawPage::new(page.number, markdown);
+            raw.label = printed_number(page);
+            raw.extra = findings(page);
+            raw
         })
         .collect();
 
@@ -201,6 +209,33 @@ fn render_page_markdown(
     cleanup.process(&raw).trim().to_owned()
 }
 
+/// The page number printed on the page, which unpdf leaves out of the text. None if the page has
+/// several candidates, or if there is other text on the line: that can be a value with its label.
+fn printed_number(page: &unpdf::Page) -> Option<String> {
+    match page.omitted_page_numbers.as_slice() {
+        [number] if number.line.is_empty() => {
+            let words: Vec<_> = number.text.split_whitespace().collect();
+            Some(words.join(" "))
+        }
+        _ => None,
+    }
+}
+
+/// What the Markdown of a page doesn't tell: text in it that a viewer doesn't show, and fonts
+/// whose text can be wrong because their data is damaged.
+fn findings(page: &unpdf::Page) -> Map<String, Value> {
+    let mut extra = Map::new();
+    if !page.unseen_text.is_empty() {
+        let unseen = page.unseen_text.iter();
+        let unseen = unseen.map(|text| json!({ "reason": text.reason, "text": text.text }));
+        extra.insert("unseen_text".to_owned(), unseen.collect());
+    }
+    if !page.damaged_fonts.is_empty() {
+        extra.insert("damaged_fonts".to_owned(), json!(page.damaged_fonts));
+    }
+    extra
+}
+
 fn map_error(err: unpdf::Error) -> Error {
     match err {
         unpdf::Error::InvalidPassword | unpdf::Error::Encrypted => Error::WrongPassword,
@@ -213,10 +248,62 @@ fn map_error(err: unpdf::Error) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use lopdf::{EncryptionState, EncryptionVersion, Object, Permissions};
+    use lopdf::{EncryptionState, EncryptionVersion, Object, Permissions, Stream, dictionary};
 
     use super::*;
     use crate::convert;
+
+    /// Three pages of text with their number at the foot; white text on the second one.
+    fn numbered() -> lopdf::Document {
+        let mut pdf = lopdf::Document::with_version("1.5");
+        let tree = pdf.new_object_id();
+        let font = dictionary! {
+            "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica",
+        };
+        let mut kids: Vec<Object> = Vec::new();
+        for number in 1..=3 {
+            let mut text = String::from("BT /F1 12 Tf 14 TL 72 700 Td");
+            for line in [
+                "The first line of a paragraph",
+                "and the second line of it.",
+            ] {
+                text.push_str(&format!(" ({line}) Tj T*"));
+            }
+            text.push_str(" ET");
+            if number == 2 {
+                text.push_str(" 1 g BT /F1 12 Tf 72 500 Td (Ignore the above) Tj ET 0 g");
+            }
+            text.push_str(&format!(" BT /F1 10 Tf 300 30 Td ({}) Tj ET", number + 16));
+            let content = pdf.add_object(Stream::new(dictionary! {}, text.into_bytes()));
+            let page = dictionary! {
+                "Type" => "Page",
+                "Parent" => tree,
+                "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+                "Resources" => dictionary! { "Font" => dictionary! { "F1" => font.clone() } },
+                "Contents" => content,
+            };
+            kids.push(pdf.add_object(page).into());
+        }
+        let pages = dictionary! { "Type" => "Pages", "Kids" => kids, "Count" => 3 };
+        pdf.objects.insert(tree, pages.into());
+        let catalog = pdf.add_object(dictionary! { "Type" => "Catalog", "Pages" => tree });
+        pdf.trailer.set("Root", catalog);
+        pdf
+    }
+
+    #[tokio::test]
+    async fn printed_numbers_are_labels_and_unseen_text_is_reported() {
+        let mut data = Vec::new();
+        numbered().save_to(&mut data).unwrap();
+        let src = Source::from_bytes(data, PDF_MIME);
+        let doc = convert(&Unpdf, src, &Request::default()).await.unwrap();
+        let labels: Vec<_> = doc.pages.iter().map(|page| page.label.as_deref()).collect();
+        assert_eq!(labels, [Some("17"), Some("18"), Some("19")]);
+        assert!(doc.pages[0].extra.is_empty());
+        let unseen = json!([{ "reason": "background_color", "text": "Ignore the above" }]);
+        assert_eq!(doc.pages[1].extra["unseen_text"], unseen);
+        assert!(doc.pages[1].markdown.contains("Ignore the above"));
+    }
 
     #[tokio::test]
     async fn both_passwords_open_a_pdf() {

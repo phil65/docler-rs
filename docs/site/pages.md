@@ -11,7 +11,7 @@ JSON.
 | `label` | name of the sheet or slide, or the printed page number, if there is one |
 | `markdown` | the content |
 | `needs_ocr` | whether the page is a scan; only set by `hybrid` |
-| `extra` | more from the converter, such as `visibility` for hidden sheets |
+| `extra` | more from the converter, such as `visibility` for hidden sheets and slides, or `unseen_text` for text of a PDF page that a viewer doesn't show (`unpdf`) |
 
 `unit` says what a page is:
 

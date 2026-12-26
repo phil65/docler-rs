@@ -27,7 +27,9 @@
     },
     {
       "chars": 29,
-      "extra": {},
+      "extra": {
+        "visibility": "hidden"
+      },
       "label": "Hidden",
       "needs_ocr": null,
       "number": 2

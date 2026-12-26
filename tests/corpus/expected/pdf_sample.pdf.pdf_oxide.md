@@ -2,25 +2,17 @@
 
 # Lorem ipsum
 
-## Lorem ipsum dolor sit amet, consectetur adipiscing
-
-**elit. Nunc ac faucibus odio.**
-
-Vestibulum neque massa, scelerisque sit amet ligula eu, congue molestie mi. Praesent ut varius sem. Nullam at porttitor arcu, nec lacinia nisi. Ut ac dolor vitae odio interdum condimentum. **Vivamus** ** dapibus** ** sodales** **convallis. Maecenas sed egestas nulla, ac condimentum orci.** vulputate ac suscipit et, iaculis non est. Curabitur semper arcu ac ligula semper, nec luctus nisl blandit. Integer lacinia ante ac libero lobortis imperdiet. Nullam mollis convallis ipsum, ac accumsan nunc vehicula vitae. Nulla eget justo in felis tristique fringilla. Morbi sit amet tortor quis risus auctor condimentum. Morbi in ullamcorper elit. Nulla iaculis tellus sit amet mauris tempus fringilla.
+**Lorem ipsum dolor sit amet, consectetur adipiscing elit. Nunc ac faucibus odio.**
+Vestibulum neque massa, scelerisque sit amet ligula eu, congue molestie mi. Praesent ut varius sem. Nullam at porttitor arcu, nec lacinia nisi. Ut ac dolor vitae odio interdum condimentum. **Vivamus dapibus sodales ex, vitae malesuada ipsum cursus** **convallis. Maecenas sed egestas nulla, ac condimentum orci.** Mauris diam felis, vulputate ac suscipit et, iaculis non est. Curabitur semper arcu ac ligula semper, nec luctus nisl blandit. Integer lacinia ante ac libero lobortis imperdiet. Nullam mollis convallis ipsum, ac accumsan nunc vehicula vitae. Nulla eget justo in felis tristique fringilla. Morbi sit amet tortor quis risus auctor condimentum. Morbi in ullamcorper elit. Nulla iaculis tellus sit amet mauris tempus fringilla.
 
 Maecenas mauris lectus, lobortis et purus mattis, blandit dictum tellus.
 
-**Maecenas non lorem quis tellus placerat varius.**
-
-Nulla facilisi.
-
-Aenean congue fringilla justo ut aliquam.
-
-[Mauris id ex erat. Nunc vulputate neque vitae justo facilisis, non condimentum ante](https://products.office.com/en-us/word) sagittis.
-
-Morbi viverra semper lorem nec molestie.
-
-Maecenas tincidunt est efficitur ligula euismod, sit amet ornare est vulputate.
+- **Maecenas non lorem quis tellus placerat varius.**
+- Nulla facilisi.
+- Aenean congue fringilla justo ut aliquam.
+- [Mauris id ex erat.](https://products.office.com/en-us/word) Nunc vulputate neque vitae justo facilisis, non condimentum ante sagittis.
+- Morbi viverra semper lorem nec molestie.
+- Maecenas tincidunt est efficitur ligula euismod, sit amet ornare est vulputate.
 
 12
 
@@ -28,25 +20,21 @@ Maecenas tincidunt est efficitur ligula euismod, sit amet ornare est vulputate.
 
 8
 
-6
+Column 1 6
+
+Column 2
 
 4
 
-2
+Column 3 2
 
 0 Row 1
 
 Row 2
 
-** ex,** ** vitae** ** malesuada**
-
 Row 3
 
 Row 4
-
-** ipsum** ** cursus**  Mauris diam felis,
-
-Column 1 Column 2 Column 3
 
 
 <!-- docler:page_break {"next_page":2} -->
@@ -55,10 +43,7 @@ In non mauris justo. Duis vehicula mi vel mi pretium, a viverra erat efficitur. 
 
 In eleifend velit vitae libero sollicitudin euismod. Fusce vitae vestibulum velit. Pellentesque vulputate lectus quis pellentesque commodo. Aliquam erat volutpat. Vestibulum in egestas velit. Pellentesque fermentum nisl vitae fringilla venenatis. Etiam id mauris vitae orci maximus ultricies.
 
-## Cras fringilla ipsum magna, in fringilla dui commodo
-
-**a.**
-
+**Cras fringilla ipsum magna, in fringilla dui commodo a.**
 Lorem ipsum
 
 Lorem ipsum Lorem ipsum
@@ -84,15 +69,11 @@ Etiam vehicula luctus fermentum. In vel metus congue, pulvinar lectus vel, ferme
 
 <!-- docler:page_break {"next_page":3} -->
 
-## Lorem ipsum dolor sit amet, consectetur adipiscing
-
-**elit.**
-
+**Lorem ipsum dolor sit amet, consectetur adipiscing elit.**
 Nunc ac faucibus odio. Vestibulum neque massa, scelerisque sit amet ligula eu, congue molestie mi. Praesent ut varius sem. Nullam at porttitor arcu, nec lacinia nisi. Ut ac dolor vitae odio interdum condimentum. Vivamus dapibus sodales ex, vitae malesuada ipsum cursus convallis. Maecenas sed egestas nulla, ac condimentum orci. Mauris diam felis, vulputate ac suscipit et, iaculis non est. Curabitur semper arcu ac ligula semper, nec luctus nisl blandit. Integer lacinia ante ac libero lobortis imperdiet. Nullam mollis convallis ipsum, ac accumsan nunc vehicula vitae. Nulla eget justo in felis tristique fringilla. Morbi sit amet tortor quis risus auctor condimentum. Morbi in ullamcorper elit. Nulla iaculis tellus sit amet mauris tempus fringilla.
 
-## Maecenas mauris lectus, lobortis et purus mattis, blandit
-
-**dictum tellus.**  Maecenas non lorem quis tellus placerat varius. Nulla facilisi. Aenean congue fringilla justo ut aliquam. Mauris id ex erat. Nunc vulputate neque vitae justo facilisis, non condimentum ante sagittis. Morbi viverra semper lorem nec molestie. Maecenas tincidunt est efficitur ligula euismod, sit amet ornare est vulputate.
+**Maecenas mauris lectus, lobortis et purus mattis, blandit dictum tellus.**
+Maecenas non lorem quis tellus placerat varius. Nulla facilisi. Aenean congue fringilla justo ut aliquam. Mauris id ex erat. Nunc vulputate neque vitae justo facilisis, non condimentum ante sagittis. Morbi viverra semper lorem nec molestie. Maecenas tincidunt est efficitur ligula euismod, sit amet ornare est vulputate.
 
 In non mauris justo. Duis vehicula mi vel mi pretium, a viverra erat efficitur. Cras aliquam est ac eros varius, id iaculis dui auctor. Duis pretium neque ligula, et pulvinar mi placerat et. Nulla nec nunc sit amet nunc posuere vestibulum. Ut id neque eget tortor mattis tristique. Donec ante est, blandit sit amet tristique vel, lacinia pulvinar arcu. Pellentesque scelerisque fermentum erat, id posuere justo pulvinar ut. Cras id eros sed enim aliquam lobortis. Sed lobortis nisl ut eros efficitur tincidunt. Cras justo mi, porttitor quis mattis vel, ultricies ut purus. Ut facilisis et lacus eu cursus.
 

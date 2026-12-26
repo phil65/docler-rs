@@ -2,7 +2,7 @@
 
 # Product Update
 
-# Corpus Author
+Corpus Author
 
 
 <!-- docler:page_break {"next_page":2} -->
@@ -16,7 +16,7 @@
 
 <!-- docler:page_break {"next_page":3} -->
 
-Results
+# Results
 
 | Metric | Q2 | Q3 |
 |---|---|---|
@@ -28,11 +28,11 @@ Results
 
 # Roadmap
 
-# Timeline
+Timeline
 
-- 1. Offline mode
-- 2. Export to CSV
-- 3. Team accounts
+1. Offline mode
+2. Export to CSV
+3. Team accounts
 
 ![img-0](img-0.png)
 
@@ -40,5 +40,5 @@ Results
 
 # Questions
 
-# Thank you!
+Thank you!
 
