@@ -4,7 +4,6 @@ use std::fmt;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use pulldown_cmark::{Event, LinkType, Parser, Tag};
 use serde_json::{Map, Value, json};
 
 use crate::backends::local::{OcrClassifier, PageClassification};
@@ -13,6 +12,7 @@ use crate::converter::{
     strip_mime_params,
 };
 use crate::error::Result;
+use crate::markdown::rewrite_internal_image_targets;
 use crate::model::{Image, PageUnit, RawDocument, RawPage};
 
 const PDF_MIME: &str = "application/pdf";
@@ -260,149 +260,6 @@ pub(crate) fn partition_pages(
     ocr_pages.dedup();
 
     (local_pages, ocr_pages)
-}
-
-/// Rewrite inline Markdown image destinations according to `remap` (`old_filename -> new_filename`)
-/// in a single pass using `pulldown-cmark`, ignoring code blocks and inline code spans.
-fn rewrite_internal_image_targets(markdown: &str, remap: &HashMap<String, String>) -> String {
-    let mut edits: Vec<(usize, usize, &str)> = Vec::new();
-
-    for (event, range) in Parser::new(markdown).into_offset_iter() {
-        if let Event::Start(Tag::Image {
-            link_type: LinkType::Inline,
-            dest_url,
-            ..
-        }) = event
-            && let Some(new_target) = remap.get(dest_url.as_ref())
-            && let Some((rel_start, rel_end)) =
-                find_inline_image_dest_range(&markdown[range.start..range.end])
-            && &markdown[range.start + rel_start..range.start + rel_end] == dest_url.as_ref()
-        {
-            edits.push((
-                range.start + rel_start,
-                range.start + rel_end,
-                new_target.as_str(),
-            ));
-        }
-    }
-
-    if edits.is_empty() {
-        return markdown.to_owned();
-    }
-
-    let mut out = String::with_capacity(markdown.len());
-    let mut cursor = 0;
-    for (start, end, replacement) in edits {
-        if start < cursor {
-            continue;
-        }
-        out.push_str(&markdown[cursor..start]);
-        out.push_str(replacement);
-        cursor = end;
-    }
-    out.push_str(&markdown[cursor..]);
-    out
-}
-
-/// Locate the byte range `(start, end)` of the destination URL inside a CommonMark inline image
-/// slice `![alt](dest ...)` or `![alt](<dest> ...)`.
-fn find_inline_image_dest_range(slice: &str) -> Option<(usize, usize)> {
-    let bytes = slice.as_bytes();
-    if !slice.starts_with("![") {
-        return None;
-    }
-
-    let mut i = 2;
-    let mut depth: usize = 0;
-    let close_bracket = loop {
-        if i >= bytes.len() {
-            return None;
-        }
-        match bytes[i] {
-            b'\\' => {
-                i += 1;
-                if i < bytes.len() {
-                    let ch_len = slice[i..].chars().next().map_or(1, char::len_utf8);
-                    i += ch_len;
-                }
-            }
-            b'[' => {
-                depth += 1;
-                i += 1;
-            }
-            b']' => {
-                if depth == 0 {
-                    break i;
-                }
-                depth -= 1;
-                i += 1;
-            }
-            _ => {
-                i += 1;
-            }
-        }
-    };
-
-    let open_paren = close_bracket + 1;
-    if bytes.get(open_paren) != Some(&b'(') {
-        return None;
-    }
-
-    let mut pos = open_paren + 1;
-    while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
-        pos += 1;
-    }
-    if pos >= bytes.len() {
-        return None;
-    }
-
-    if bytes[pos] == b'<' {
-        let start = pos + 1;
-        let mut cur = start;
-        while cur < bytes.len() {
-            match bytes[cur] {
-                b'\\' => {
-                    cur += 1;
-                    if cur < bytes.len() {
-                        let ch_len = slice[cur..].chars().next().map_or(1, char::len_utf8);
-                        cur += ch_len;
-                    }
-                }
-                b'>' => return Some((start, cur)),
-                _ => cur += 1,
-            }
-        }
-        None
-    } else {
-        let start = pos;
-        let mut cur = start;
-        let mut paren_depth: usize = 0;
-        while cur < bytes.len() {
-            match bytes[cur] {
-                b'\\' => {
-                    cur += 1;
-                    if cur < bytes.len() {
-                        let ch_len = slice[cur..].chars().next().map_or(1, char::len_utf8);
-                        cur += ch_len;
-                    }
-                }
-                b'(' => {
-                    paren_depth += 1;
-                    cur += 1;
-                }
-                b')' => {
-                    if paren_depth == 0 {
-                        break;
-                    }
-                    paren_depth -= 1;
-                    cur += 1;
-                }
-                b if b.is_ascii_whitespace() => break,
-                _ => cur += 1,
-            }
-        }
-        Some((start, cur))
-    }
 }
 
 #[cfg(test)]
