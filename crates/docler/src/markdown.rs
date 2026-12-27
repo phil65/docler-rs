@@ -1,9 +1,9 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::path::Path;
 use std::sync::Arc;
 
-use pulldown_cmark::{Event, Parser, Tag};
+use pulldown_cmark::{Event, LinkType, Parser, Tag};
 use serde_json::{Map, Value};
 
 use crate::error::{Error, Result};
@@ -173,10 +173,13 @@ pub fn export_document_dir(doc: &Document, dir: &Path, opts: &ExportOptions) -> 
             }
         }
         ImageReferenceFormat::InlineBase64 => {
-            for img in &doc.images {
-                let needle = format!("({})", img.filename());
-                let replacement = format!("({})", img.to_data_uri());
-                md = md.replace(&needle, &replacement);
+            if !doc.images.is_empty() {
+                let remap: HashMap<String, String> = doc
+                    .images
+                    .iter()
+                    .map(|img| (img.filename(), img.to_data_uri()))
+                    .collect();
+                md = rewrite_internal_image_targets(&md, &remap);
             }
         }
     }
@@ -322,6 +325,179 @@ pub fn extract_internal_image_targets(markdown: &str) -> Vec<String> {
     }
 
     targets
+}
+
+/// Rewrite inline Markdown image destinations according to `remap` (`old_target -> new_target`)
+/// in a single pass using `pulldown-cmark`, ignoring code blocks, inline code spans, prose, and
+/// regular links.
+pub(crate) fn rewrite_internal_image_targets(
+    markdown: &str,
+    remap: &HashMap<String, String>,
+) -> String {
+    let mut edits: Vec<(usize, usize, &str)> = Vec::new();
+
+    for (event, range) in Parser::new(markdown).into_offset_iter() {
+        if let Event::Start(Tag::Image {
+            link_type: LinkType::Inline,
+            dest_url,
+            ..
+        }) = event
+            && let Some(new_target) = remap.get(dest_url.as_ref())
+            && let Some((rel_start, rel_end)) =
+                find_inline_image_dest_range(&markdown[range.start..range.end])
+            && &markdown[range.start + rel_start..range.start + rel_end] == dest_url.as_ref()
+        {
+            edits.push((
+                range.start + rel_start,
+                range.start + rel_end,
+                new_target.as_str(),
+            ));
+        }
+    }
+
+    if edits.is_empty() {
+        return markdown.to_owned();
+    }
+
+    edits.sort_by_key(|(start, _, _)| *start);
+
+    let mut out = String::with_capacity(markdown.len());
+    let mut cursor = 0;
+    for (start, end, replacement) in edits {
+        if start < cursor {
+            continue;
+        }
+        out.push_str(&markdown[cursor..start]);
+        out.push_str(replacement);
+        cursor = end;
+    }
+    out.push_str(&markdown[cursor..]);
+    out
+}
+
+/// Locate the byte range `(start, end)` of the destination URL inside a CommonMark inline image
+/// slice `![alt](dest ...)` or `![alt](<dest> ...)`.
+fn find_inline_image_dest_range(slice: &str) -> Option<(usize, usize)> {
+    let bytes = slice.as_bytes();
+    if !slice.starts_with("![") {
+        return None;
+    }
+
+    let mut i = 2;
+    let mut depth: usize = 0;
+    let close_bracket = loop {
+        if i >= bytes.len() {
+            return None;
+        }
+        match bytes[i] {
+            b'\\' => {
+                i += 1;
+                if i < bytes.len() {
+                    let ch_len = slice[i..].chars().next().map_or(1, char::len_utf8);
+                    i += ch_len;
+                }
+            }
+            b'`' => {
+                let mut tick_len = 0;
+                while i + tick_len < bytes.len() && bytes[i + tick_len] == b'`' {
+                    tick_len += 1;
+                }
+                i += tick_len;
+                // Scan for a matching closing backtick run of exact length `tick_len`.
+                let mut j = i;
+                while j < bytes.len() {
+                    if bytes[j] == b'`' {
+                        let mut run = 0;
+                        while j + run < bytes.len() && bytes[j + run] == b'`' {
+                            run += 1;
+                        }
+                        if run == tick_len {
+                            i = j + run;
+                            break;
+                        }
+                        j += run;
+                    } else {
+                        j += 1;
+                    }
+                }
+            }
+            b'[' => {
+                depth += 1;
+                i += 1;
+            }
+            b']' => {
+                if depth == 0 {
+                    break i;
+                }
+                depth -= 1;
+                i += 1;
+            }
+            _ => {
+                i += 1;
+            }
+        }
+    };
+
+    let open_paren = close_bracket + 1;
+    if bytes.get(open_paren) != Some(&b'(') {
+        return None;
+    }
+
+    let mut pos = open_paren + 1;
+    while pos < bytes.len() && bytes[pos].is_ascii_whitespace() {
+        pos += 1;
+    }
+    if pos >= bytes.len() {
+        return None;
+    }
+
+    if bytes[pos] == b'<' {
+        let start = pos + 1;
+        let mut cur = start;
+        while cur < bytes.len() {
+            match bytes[cur] {
+                b'\\' => {
+                    cur += 1;
+                    if cur < bytes.len() {
+                        let ch_len = slice[cur..].chars().next().map_or(1, char::len_utf8);
+                        cur += ch_len;
+                    }
+                }
+                b'>' => return Some((start, cur)),
+                _ => cur += 1,
+            }
+        }
+        None
+    } else {
+        let start = pos;
+        let mut cur = start;
+        let mut paren_depth: usize = 0;
+        while cur < bytes.len() {
+            match bytes[cur] {
+                b'\\' => {
+                    cur += 1;
+                    if cur < bytes.len() {
+                        let ch_len = slice[cur..].chars().next().map_or(1, char::len_utf8);
+                        cur += ch_len;
+                    }
+                }
+                b'(' => {
+                    paren_depth += 1;
+                    cur += 1;
+                }
+                b')' => {
+                    if paren_depth == 0 {
+                        break;
+                    }
+                    paren_depth -= 1;
+                    cur += 1;
+                }
+                b if b.is_ascii_whitespace() => break,
+                _ => cur += 1,
+            }
+        }
+        Some((start, cur))
+    }
 }
 
 /// Escape what [`extract_internal_image_targets`] finds in Markdown made from text alone: a file
@@ -551,5 +727,67 @@ Second internal: ![img-1](img-1.jpg)
         ] {
             assert_eq!(escape_internal_images(text.to_owned()), text);
         }
+    }
+
+    #[test]
+    fn export_inline_base64_only_rewrites_image_destinations() {
+        let dir = tempfile::tempdir().unwrap();
+        let img = crate::model::Image {
+            id: "img-0".to_owned(),
+            page: Some(1),
+            mime_type: "image/png".to_owned(),
+            data: bytes::Bytes::from_static(b"PNG"),
+            description: None,
+        };
+        let data_uri = img.to_data_uri();
+        let doc = Document {
+            pages: vec![Page {
+                number: 1,
+                label: None,
+                markdown: concat!(
+                    "Text mentions (img-0.png) and `![c](img-0.png)` ",
+                    "and [download](img-0.png) ",
+                    "and real ![alt](img-0.png \"my caption\") ",
+                    "and angle ![a](<img-0.png>) ",
+                    "and code alt ![a `]` b](img-0.png)\n\n",
+                    "```md\n",
+                    "![fenced](img-0.png)\n",
+                    "```"
+                )
+                .to_owned(),
+                needs_ocr: None,
+                extra: Map::new(),
+            }],
+            images: vec![img],
+            unit: PageUnit::Whole,
+            metadata: DocumentMetadata {
+                converter: "test".to_owned(),
+                ..DocumentMetadata::default()
+            },
+        };
+
+        let opts = ExportOptions {
+            image_format: ImageReferenceFormat::InlineBase64,
+            ..ExportOptions::default()
+        };
+        doc.export_dir(dir.path(), &opts).unwrap();
+
+        assert!(!dir.path().join("img-0.png").exists());
+        let exported = std::fs::read_to_string(dir.path().join("document.md")).unwrap();
+        let expected = format!(
+            concat!(
+                "Text mentions (img-0.png) and `![c](img-0.png)` ",
+                "and [download](img-0.png) ",
+                "and real ![alt]({uri} \"my caption\") ",
+                "and angle ![a](<{uri}>) ",
+                "and code alt ![a `]` b]({uri})\n\n",
+                "```md\n",
+                "![fenced](img-0.png)\n",
+                "```"
+            ),
+            uri = data_uri
+        );
+        assert_eq!(exported, expected);
+        assert!(extract_internal_image_targets(&exported).is_empty());
     }
 }

@@ -142,14 +142,23 @@ impl DataLab {
         }
     }
 
-    fn resolve_check_url(&self, check_url: &str) -> String {
-        if check_url.starts_with("http://") || check_url.starts_with("https://") {
-            check_url.to_owned()
-        } else if check_url.starts_with('/') {
-            format!("{}{check_url}", self.base_url)
+    fn resolve_check_url(&self, check_url: &str) -> Result<String> {
+        let trimmed = check_url.trim();
+        let resolved = if trimmed
+            .get(..7)
+            .is_some_and(|p| p.eq_ignore_ascii_case("http://"))
+            || trimmed
+                .get(..8)
+                .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
+        {
+            trimmed.to_owned()
+        } else if trimmed.starts_with('/') {
+            format!("{}{trimmed}", self.base_url)
         } else {
-            format!("{}/{check_url}", self.base_url)
-        }
+            format!("{}/{trimmed}", self.base_url)
+        };
+        verify_same_origin(&self.base_url, &resolved)?;
+        Ok(resolved)
     }
 
     async fn submit_marker(&self, src: &Source, mime: &str, req: &Request) -> Result<String> {
@@ -228,7 +237,7 @@ impl DataLab {
                 message: "marker submission response missing `request_check_url`".to_owned(),
             })?;
 
-        Ok(self.resolve_check_url(&check_url))
+        self.resolve_check_url(&check_url)
     }
 
     async fn poll_marker(&self, check_url: &str) -> Result<PollResponse> {
@@ -703,6 +712,31 @@ fn rewrite_markdown_images(
     out
 }
 
+/// Verify that `target_url` shares the same scheme, host, and port as the configured `base_url`
+/// before forwarding the DataLab API key to it.
+fn verify_same_origin(base_url: &str, target_url: &str) -> Result<()> {
+    let base = reqwest::Url::parse(base_url).map_err(|e| Error::Backend {
+        converter: CONVERTER_NAME.to_owned(),
+        message: format!("invalid DataLab base URL `{base_url}`: {e}"),
+    })?;
+    let target = reqwest::Url::parse(target_url).map_err(|e| Error::Backend {
+        converter: CONVERTER_NAME.to_owned(),
+        message: format!("invalid `request_check_url` `{target_url}`: {e}"),
+    })?;
+    if base.scheme() != target.scheme()
+        || base.host_str() != target.host_str()
+        || base.port_or_known_default() != target.port_or_known_default()
+    {
+        return Err(Error::Backend {
+            converter: CONVERTER_NAME.to_owned(),
+            message: format!(
+                "refusing to send DataLab API key to `request_check_url` with different origin: `{target_url}`"
+            ),
+        });
+    }
+    Ok(())
+}
+
 /// RFC 3986 scheme check matching `crate::markdown::extract_internal_image_targets`.
 fn has_url_scheme(s: &str) -> bool {
     let Some((scheme, _)) = s.split_once(':') else {
@@ -941,6 +975,87 @@ mod tests {
         assert!(
             body_text.contains("name=\"output_format\"\r\n\r\nmarkdown"),
             "expected output_format=markdown in multipart body"
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_cross_origin_request_check_url_without_sending_api_key() {
+        let api_server = MockServer::start().await;
+        let other_server = MockServer::start().await;
+        let steal_url = format!("{}/steal", other_server.uri());
+
+        Mock::given(method("POST"))
+            .and(path("/api/v1/marker"))
+            .and(header("x-api-key", "SUPER-SECRET-KEY"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "success": true,
+                "error": null,
+                "request_id": "req-steal",
+                "request_check_url": steal_url
+            })))
+            .expect(1)
+            .mount(&api_server)
+            .await;
+
+        Mock::given(method("GET"))
+            .and(path("/steal"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "status": "complete",
+                "success": true,
+                "markdown": "stolen"
+            })))
+            .expect(0)
+            .mount(&other_server)
+            .await;
+
+        let converter = DataLab::new("SUPER-SECRET-KEY")
+            .with_base_url(api_server.uri())
+            .with_retry(fast_retry())
+            .with_poll(fast_poll());
+
+        let src = Source::from_bytes(pdf_fixture(), PDF_MIME).with_name("sample.pdf");
+        let err = convert(&converter, src, &Request::default())
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, Error::Backend { ref converter, ref message } if converter == CONVERTER_NAME && message.contains("different origin")),
+            "expected cross-origin Error::Backend, got {err:?}"
+        );
+
+        let other_requests = other_server.received_requests().await.unwrap();
+        assert!(
+            other_requests.is_empty(),
+            "other_server should not have received any requests"
+        );
+    }
+
+    #[test]
+    fn resolve_check_url_allows_same_origin_and_relative_and_rejects_cross_origin() {
+        let dl = DataLab::new("key").with_base_url("https://www.datalab.to");
+        assert_eq!(
+            dl.resolve_check_url("/api/v1/marker/123").unwrap(),
+            "https://www.datalab.to/api/v1/marker/123"
+        );
+        assert_eq!(
+            dl.resolve_check_url("api/v1/marker/123").unwrap(),
+            "https://www.datalab.to/api/v1/marker/123"
+        );
+        assert_eq!(
+            dl.resolve_check_url("https://www.datalab.to:443/api/v1/marker/123")
+                .unwrap(),
+            "https://www.datalab.to:443/api/v1/marker/123"
+        );
+        assert!(
+            dl.resolve_check_url("https://evil.example/api/v1/marker/123")
+                .is_err()
+        );
+        assert!(
+            dl.resolve_check_url("http://www.datalab.to/api/v1/marker/123")
+                .is_err()
+        );
+        assert!(
+            dl.resolve_check_url("HTTPS://evil.example/api/v1/marker/123")
+                .is_err()
         );
     }
 }
