@@ -301,6 +301,16 @@ fn parse_upstage_response(response: UpstageResponse, include_images: bool) -> Re
             .replace(IMAGE_PLACEHOLDER, "");
         let fallback_md = fallback_md.trim().to_owned();
         if fallback_md.is_empty() {
+            if let Some(total) = usage_pages
+                && total > 0
+            {
+                let pages = (1..=total).map(|p| RawPage::new(p, "")).collect();
+                return Ok(RawDocument {
+                    pages,
+                    page_count: Some(total),
+                    ..RawDocument::default()
+                });
+            }
             return Err(Error::Backend {
                 converter: CONVERTER_NAME.to_owned(),
                 message: "no content found in Upstage response".to_owned(),
@@ -609,5 +619,72 @@ mod tests {
         assert!(body_str.contains("true"));
         assert!(body_str.contains(r#"name="base64_encoding""#));
         assert!(body_str.contains(r#"["figure","chart"]"#));
+    }
+
+    #[test]
+    fn empty_elements_with_usage_pages_produces_blank_pages() {
+        let parsed: UpstageResponse = serde_json::from_value(json!({
+            "api": "2.0",
+            "content": { "html": "", "markdown": "", "text": "" },
+            "elements": [],
+            "usage": { "pages": 2 }
+        }))
+        .unwrap();
+
+        let raw = parse_upstage_response(parsed, true).unwrap();
+        assert_eq!(raw.page_count, Some(2));
+        assert_eq!(raw.pages.len(), 2);
+        assert_eq!(raw.pages[0].number, 1);
+        assert_eq!(raw.pages[0].markdown, "");
+        assert_eq!(raw.pages[1].number, 2);
+        assert_eq!(raw.pages[1].markdown, "");
+        assert!(raw.images.is_empty());
+
+        // Without usage.pages (or with 0), an empty response is still an error.
+        for usage in [json!(null), json!({ "pages": 0 })] {
+            let empty: UpstageResponse = serde_json::from_value(json!({
+                "api": "2.0",
+                "content": { "html": "", "markdown": "", "text": "" },
+                "elements": [],
+                "usage": usage
+            }))
+            .unwrap();
+            let err = parse_upstage_response(empty, true).unwrap_err();
+            assert!(
+                matches!(err, Error::Backend { ref converter, .. } if converter == CONVERTER_NAME),
+                "expected Error::Backend, got {err:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn blank_page_selection_succeeds_when_usage_pages_is_positive() {
+        let server = MockServer::start().await;
+
+        Mock::given(method("POST"))
+            .and(path("/v1/document-digitization"))
+            .and(header("authorization", "Bearer test-key"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "api": "2.0",
+                "content": { "html": "", "markdown": "", "text": "" },
+                "elements": [],
+                "usage": { "pages": 1 }
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let converter = Upstage::new("test-key")
+            .with_base_url(server.uri())
+            .with_retry(fast_retry());
+
+        let src = Source::from_bytes(pdf_fixture(), PDF_MIME).with_name("sample.pdf");
+        let req = Request::pages("2").unwrap();
+        let doc = convert(&converter, src, &req).await.unwrap();
+
+        assert_eq!(doc.pages.len(), 1);
+        assert_eq!(doc.pages[0].number, 2);
+        assert_eq!(doc.pages[0].markdown, "");
+        assert!(doc.images.is_empty());
     }
 }
