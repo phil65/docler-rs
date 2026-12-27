@@ -267,11 +267,7 @@ pub async fn convert_handler(
     let converter = config.build().map_err(ApiError::from_docler)?;
 
     let detected_mime = detect_mime_type(&data, file_name.as_deref().map(Path::new));
-    let mime_type = if detected_mime == "application/octet-stream" {
-        file_content_type.unwrap_or(detected_mime)
-    } else {
-        detected_mime
-    };
+    let mime_type = resolve_upload_mime(detected_mime, file_content_type.as_deref());
 
     let mut src = Source::from_bytes(data, mime_type);
     if let Some(name) = file_name {
@@ -515,4 +511,25 @@ fn build_convert_response(
         },
         images,
     }
+}
+
+fn is_text_mime(mime: &str) -> bool {
+    let lower = mime.to_ascii_lowercase();
+    lower.starts_with("text/") || lower == "application/xhtml+xml"
+}
+
+fn resolve_upload_mime(detected: String, file_content_type: Option<&str>) -> String {
+    if detected == "application/octet-stream" {
+        return file_content_type.map_or(detected, ToOwned::to_owned);
+    }
+    if let Some(ct) = file_content_type
+        && let Some((raw_base, params)) = ct.split_once(';')
+        && !params.trim().is_empty()
+    {
+        let base = raw_base.trim();
+        if base.eq_ignore_ascii_case(&detected) || (is_text_mime(&detected) && is_text_mime(base)) {
+            return format!("{detected};{params}");
+        }
+    }
+    detected
 }

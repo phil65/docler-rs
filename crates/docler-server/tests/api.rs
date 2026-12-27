@@ -351,3 +351,64 @@ async fn wrong_pdf_password_is_422_not_401() {
     // 401 is reserved for a missing or wrong API token.
     assert_eq!(resp.status(), StatusCode::UNPROCESSABLE_ENTITY);
 }
+
+#[tokio::test]
+async fn convert_preserves_mime_charset_parameter_for_known_extensions() {
+    let app = create_app(ApiSettings::default());
+    let boundary = "docler-charset-boundary";
+
+    // 1. Non-UTF-8 .txt with Content-Type: text/plain; charset=windows-1252
+    let body = build_multipart(
+        boundary,
+        &[
+            (
+                "file",
+                Some(("notes.txt", "text/plain; charset=windows-1252")),
+                b"Gr\xFC\xDFe",
+            ),
+            ("converter", None, br#"{"type":"text"}"#),
+        ],
+    );
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/convert")
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json = body_json(resp).await;
+    assert_eq!(json["document"]["markdown"], "Grüße");
+
+    // 2. HTML where HTTP Content-Type charset takes precedence over <meta charset>
+    let html_bytes = b"<!doctype html><meta charset=\"utf-8\"><p>Gr\xFC\xDFe</p>";
+    let body = build_multipart(
+        boundary,
+        &[
+            (
+                "file",
+                Some(("page.html", "text/html; charset=windows-1252")),
+                html_bytes,
+            ),
+            ("converter", None, br#"{"type":"html"}"#),
+        ],
+    );
+    let req = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/convert")
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let json = body_json(resp).await;
+    assert_eq!(json["document"]["markdown"], "Grüße");
+}
