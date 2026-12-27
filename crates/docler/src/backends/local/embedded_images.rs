@@ -36,6 +36,8 @@ struct ImageRef {
     title: String,
     alt: String,
     in_link: bool,
+    in_image: bool,
+    children: Vec<ImageRef>,
 }
 
 /// Rewrite the image references of `markdown` (see the module docs). Extracted images belong to
@@ -57,22 +59,45 @@ pub(crate) fn localize_images_into(
     extract: bool,
     images: &mut Vec<Image>,
 ) -> String {
+    let refs = find_image_refs(markdown);
+    let mut edits = Vec::new();
+    collect_edits(&refs, page, extract, images, &mut edits);
+    if edits.is_empty() {
+        return markdown.to_owned();
+    }
+
     let mut out = String::with_capacity(markdown.len());
     let mut cursor = 0;
-    for image_ref in find_image_refs(markdown) {
-        let Some(replacement) = replacement_for(&image_ref, page, extract, images) else {
-            continue;
-        };
-        out.push_str(&markdown[cursor..image_ref.span.start]);
+    for (span, replacement) in edits {
+        out.push_str(&markdown[cursor..span.start]);
         if replacement.starts_with('[') && ends_with_bang(&out) {
             // Together they would be an image again
             out.insert(out.len() - 1, '\\');
         }
         out.push_str(&replacement);
-        cursor = image_ref.span.end;
+        cursor = span.end;
     }
     out.push_str(&markdown[cursor..]);
     out
+}
+
+/// Collect non-overlapping replacement edits in source order. When an outer image is kept (e.g. an
+/// `https:` URL), still inspect its nested images so no relative image reference survives in its
+/// alt text.
+fn collect_edits(
+    refs: &[ImageRef],
+    page: u32,
+    extract: bool,
+    images: &mut Vec<Image>,
+    edits: &mut Vec<(Range<usize>, String)>,
+) {
+    for image_ref in refs {
+        if let Some(replacement) = replacement_for(image_ref, page, extract, images) {
+            edits.push((image_ref.span.clone(), replacement));
+        } else {
+            collect_edits(&image_ref.children, page, extract, images, edits);
+        }
+    }
 }
 
 /// Whether `markdown` ends with a `!` that is not escaped.
@@ -91,7 +116,7 @@ fn replacement_for(
     images: &mut Vec<Image>,
 ) -> Option<String> {
     if let Some((mime_type, data)) = parse_base64_image_uri(&image_ref.dest) {
-        if !extract || image_ref.in_link {
+        if !extract || image_ref.in_link || image_ref.in_image {
             return Some(escape_text(&image_ref.alt));
         }
         let id = format!("img-{}", images.len());
@@ -114,7 +139,7 @@ fn replacement_for(
     if has_url_scheme(&image_ref.dest) {
         return None;
     }
-    if image_ref.in_link {
+    if image_ref.in_link || image_ref.in_image {
         return Some(escape_text(&image_ref.alt));
     }
     let text = if image_ref.alt.trim().is_empty() {
@@ -134,12 +159,13 @@ fn replacement_for(
     ))
 }
 
-/// The outermost image references of `markdown`, in source order. Uses the same parser options
-/// as the pipeline's contract check, so both see the same images.
+/// The image references of `markdown` as a forest in source order, with nested images attached as
+/// `children` of their enclosing image. Uses the same parser options as the pipeline's contract
+/// check, so both see the same images.
 fn find_image_refs(markdown: &str) -> Vec<ImageRef> {
-    let mut refs = Vec::new();
+    let mut roots: Vec<ImageRef> = Vec::new();
+    let mut stack: Vec<ImageRef> = Vec::new();
     let mut link_depth = 0usize;
-    let mut image_depth = 0usize;
     for (event, range) in Parser::new(markdown).into_offset_iter() {
         match event {
             Event::Start(Tag::Link { .. }) => link_depth += 1,
@@ -147,32 +173,48 @@ fn find_image_refs(markdown: &str) -> Vec<ImageRef> {
             Event::Start(Tag::Image {
                 dest_url, title, ..
             }) => {
-                image_depth += 1;
-                if image_depth == 1 {
-                    refs.push(ImageRef {
-                        span: range,
-                        dest: dest_url.into_string(),
-                        title: title.into_string(),
-                        alt: String::new(),
-                        in_link: link_depth > 0,
-                    });
+                stack.push(ImageRef {
+                    span: range,
+                    dest: dest_url.into_string(),
+                    title: title.into_string(),
+                    alt: String::new(),
+                    in_link: link_depth > 0,
+                    in_image: !stack.is_empty(),
+                    children: Vec::new(),
+                });
+            }
+            Event::End(TagEnd::Image) => {
+                if let Some(finished) = stack.pop() {
+                    if let Some(parent) = stack.last_mut() {
+                        parent.alt.push_str(&finished.alt);
+                        parent.children.push(finished);
+                    } else {
+                        roots.push(finished);
+                    }
                 }
             }
-            Event::End(TagEnd::Image) => image_depth = image_depth.saturating_sub(1),
-            Event::Text(text) | Event::Code(text) if image_depth > 0 => {
-                if let Some(current) = refs.last_mut() {
+            Event::Text(text) | Event::Code(text) => {
+                if let Some(current) = stack.last_mut() {
                     current.alt.push_str(&text);
                 }
             }
-            Event::SoftBreak | Event::HardBreak if image_depth > 0 => {
-                if let Some(current) = refs.last_mut() {
+            Event::SoftBreak | Event::HardBreak => {
+                if let Some(current) = stack.last_mut() {
                     current.alt.push(' ');
                 }
             }
             _ => {}
         }
     }
-    refs
+    while let Some(finished) = stack.pop() {
+        if let Some(parent) = stack.last_mut() {
+            parent.alt.push_str(&finished.alt);
+            parent.children.push(finished);
+        } else {
+            roots.push(finished);
+        }
+    }
+    roots
 }
 
 /// `(mime_type, bytes)` of a `data:image/<subtype>[;params];base64,<data>` URI.
@@ -378,5 +420,67 @@ mod tests {
         let out = localize_images(&md, 1, true);
         assert_eq!(out.markdown, "![img-0](img-0.png)");
         assert_eq!(out.images.len(), 1);
+    }
+
+    #[test]
+    fn relative_image_nested_inside_url_image_is_localized() {
+        for (md, expected) in [
+            (
+                "![![inner](bad.png)](https://example.com/outer.png)",
+                "![inner](https://example.com/outer.png)",
+            ),
+            (
+                "![![![deep](bad.png)](https://example.com/mid.png)](https://example.com/outer.png)",
+                "![![deep](https://example.com/mid.png)](https://example.com/outer.png)",
+            ),
+            (
+                "[![![inner](bad.png)](https://example.com/outer.png)](https://example.com/page)",
+                "[![inner](https://example.com/outer.png)](https://example.com/page)",
+            ),
+            (
+                "![![inner][r]](https://example.com/outer.png)\n\n[r]: bad.png",
+                "![inner](https://example.com/outer.png)\n\n[r]: bad.png",
+            ),
+            (
+                "![![x](bad.png)][outer]\n\n[outer]: https://example.com/outer.png",
+                "![x][outer]\n\n[outer]: https://example.com/outer.png",
+            ),
+            // Nested URL-scheme image inside URL-scheme image stays untouched.
+            (
+                "![![a](https://example.com/a.png)](https://example.com/b.png)",
+                "![![a](https://example.com/a.png)](https://example.com/b.png)",
+            ),
+        ] {
+            let out = localize_images(md, 1, true);
+            assert_eq!(out.markdown, expected, "input: {md:?}");
+            assert!(out.images.is_empty());
+            assert_contract_holds(&out);
+        }
+
+        // Nested base64 data URI inside a URL-scheme image becomes alt text without extracting.
+        let nested_data =
+            format!("![![dot](data:image/png;base64,{PNG_B64})](https://example.com/outer.png)");
+        let out = localize_images(&nested_data, 1, true);
+        assert_eq!(out.markdown, "![dot](https://example.com/outer.png)");
+        assert!(out.images.is_empty());
+        assert_contract_holds(&out);
+    }
+
+    #[cfg(feature = "text")]
+    #[tokio::test]
+    async fn text_converter_handles_relative_image_nested_in_url_image() {
+        let src = crate::Source::from_bytes(
+            b"![![inner](bad.png)](https://example.com/outer.png)".to_vec(),
+            "text/markdown",
+        );
+        let doc = crate::convert(&crate::Text, src, &crate::Request::default())
+            .await
+            .unwrap();
+        assert_eq!(doc.pages.len(), 1);
+        assert_eq!(
+            doc.pages[0].markdown,
+            "![inner](https://example.com/outer.png)"
+        );
+        assert!(doc.images.is_empty());
     }
 }
