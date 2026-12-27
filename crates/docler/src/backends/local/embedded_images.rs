@@ -34,10 +34,10 @@ struct ImageRef {
     span: Range<usize>,
     dest: String,
     title: String,
-    alt: String,
+    /// Where its alt text is in the text that [`find_image_refs`] returns.
+    alt: Range<usize>,
     in_link: bool,
     in_image: bool,
-    children: Vec<ImageRef>,
 }
 
 /// Rewrite the image references of `markdown` (see the module docs). Extracted images belong to
@@ -59,45 +59,28 @@ pub(crate) fn localize_images_into(
     extract: bool,
     images: &mut Vec<Image>,
 ) -> String {
-    let refs = find_image_refs(markdown);
-    let mut edits = Vec::new();
-    collect_edits(&refs, page, extract, images, &mut edits);
-    if edits.is_empty() {
-        return markdown.to_owned();
-    }
-
+    let (refs, alt_text) = find_image_refs(markdown);
     let mut out = String::with_capacity(markdown.len());
     let mut cursor = 0;
-    for (span, replacement) in edits {
-        out.push_str(&markdown[cursor..span.start]);
+    for image_ref in &refs {
+        // Inside an image that was replaced
+        if image_ref.span.start < cursor {
+            continue;
+        }
+        let alt = &alt_text[image_ref.alt.clone()];
+        let Some(replacement) = replacement_for(image_ref, alt, page, extract, images) else {
+            continue;
+        };
+        out.push_str(&markdown[cursor..image_ref.span.start]);
         if replacement.starts_with('[') && ends_with_bang(&out) {
             // Together they would be an image again
             out.insert(out.len() - 1, '\\');
         }
         out.push_str(&replacement);
-        cursor = span.end;
+        cursor = image_ref.span.end;
     }
     out.push_str(&markdown[cursor..]);
     out
-}
-
-/// Collect non-overlapping replacement edits in source order. When an outer image is kept (e.g. an
-/// `https:` URL), still inspect its nested images so no relative image reference survives in its
-/// alt text.
-fn collect_edits(
-    refs: &[ImageRef],
-    page: u32,
-    extract: bool,
-    images: &mut Vec<Image>,
-    edits: &mut Vec<(Range<usize>, String)>,
-) {
-    for image_ref in refs {
-        if let Some(replacement) = replacement_for(image_ref, page, extract, images) {
-            edits.push((image_ref.span.clone(), replacement));
-        } else {
-            collect_edits(&image_ref.children, page, extract, images, edits);
-        }
-    }
 }
 
 /// Whether `markdown` ends with a `!` that is not escaped.
@@ -111,19 +94,20 @@ fn ends_with_bang(markdown: &str) -> bool {
 /// The text replacing `image_ref`, or `None` to keep it unchanged.
 fn replacement_for(
     image_ref: &ImageRef,
+    alt: &str,
     page: u32,
     extract: bool,
     images: &mut Vec<Image>,
 ) -> Option<String> {
     if let Some((mime_type, data)) = parse_base64_image_uri(&image_ref.dest) {
         if !extract || image_ref.in_link || image_ref.in_image {
-            return Some(escape_text(&image_ref.alt));
+            return Some(escape_text(alt));
         }
         let id = format!("img-{}", images.len());
-        let alt = if image_ref.alt.trim().is_empty() {
+        let alt = if alt.trim().is_empty() {
             id.clone()
         } else {
-            image_ref.alt.clone()
+            alt.to_owned()
         };
         let image = Image {
             id,
@@ -140,12 +124,12 @@ fn replacement_for(
         return None;
     }
     if image_ref.in_link || image_ref.in_image {
-        return Some(escape_text(&image_ref.alt));
+        return Some(escape_text(alt));
     }
-    let text = if image_ref.alt.trim().is_empty() {
+    let text = if alt.trim().is_empty() {
         image_ref.dest.as_str()
     } else {
-        image_ref.alt.as_str()
+        alt
     };
     let title = if image_ref.title.is_empty() {
         String::new()
@@ -159,12 +143,13 @@ fn replacement_for(
     ))
 }
 
-/// The image references of `markdown` as a forest in source order, with nested images attached as
-/// `children` of their enclosing image. Uses the same parser options as the pipeline's contract
-/// check, so both see the same images.
-fn find_image_refs(markdown: &str) -> Vec<ImageRef> {
-    let mut roots: Vec<ImageRef> = Vec::new();
-    let mut stack: Vec<ImageRef> = Vec::new();
+/// The image references of `markdown` in source order, an image before those in its alt text, and
+/// the text their `alt` ranges point into: one copy, however deep they are nested. Uses the same
+/// parser options as the pipeline's contract check, so both see the same images.
+fn find_image_refs(markdown: &str) -> (Vec<ImageRef>, String) {
+    let mut refs: Vec<ImageRef> = Vec::new();
+    let mut alt_text = String::new();
+    let mut open: Vec<usize> = Vec::new();
     let mut link_depth = 0usize;
     for (event, range) in Parser::new(markdown).into_offset_iter() {
         match event {
@@ -173,48 +158,28 @@ fn find_image_refs(markdown: &str) -> Vec<ImageRef> {
             Event::Start(Tag::Image {
                 dest_url, title, ..
             }) => {
-                stack.push(ImageRef {
+                let in_image = !open.is_empty();
+                open.push(refs.len());
+                refs.push(ImageRef {
                     span: range,
                     dest: dest_url.into_string(),
                     title: title.into_string(),
-                    alt: String::new(),
+                    alt: alt_text.len()..alt_text.len(),
                     in_link: link_depth > 0,
-                    in_image: !stack.is_empty(),
-                    children: Vec::new(),
+                    in_image,
                 });
             }
             Event::End(TagEnd::Image) => {
-                if let Some(finished) = stack.pop() {
-                    if let Some(parent) = stack.last_mut() {
-                        parent.alt.push_str(&finished.alt);
-                        parent.children.push(finished);
-                    } else {
-                        roots.push(finished);
-                    }
+                if let Some(index) = open.pop() {
+                    refs[index].alt.end = alt_text.len();
                 }
             }
-            Event::Text(text) | Event::Code(text) => {
-                if let Some(current) = stack.last_mut() {
-                    current.alt.push_str(&text);
-                }
-            }
-            Event::SoftBreak | Event::HardBreak => {
-                if let Some(current) = stack.last_mut() {
-                    current.alt.push(' ');
-                }
-            }
+            Event::Text(text) | Event::Code(text) if !open.is_empty() => alt_text.push_str(&text),
+            Event::SoftBreak | Event::HardBreak if !open.is_empty() => alt_text.push(' '),
             _ => {}
         }
     }
-    while let Some(finished) = stack.pop() {
-        if let Some(parent) = stack.last_mut() {
-            parent.alt.push_str(&finished.alt);
-            parent.children.push(finished);
-        } else {
-            roots.push(finished);
-        }
-    }
-    roots
+    (refs, alt_text)
 }
 
 /// `(mime_type, bytes)` of a `data:image/<subtype>[;params];base64,<data>` URI.
@@ -464,6 +429,25 @@ mod tests {
         assert_eq!(out.markdown, "![dot](https://example.com/outer.png)");
         assert!(out.images.is_empty());
         assert_contract_holds(&out);
+    }
+
+    /// Neither the call stack nor a copy of the alt text per level.
+    #[test]
+    fn deeply_nested_images_are_no_problem() {
+        let depth = 100_000;
+        let nested = |url: &str| {
+            format!(
+                "{}x{}",
+                "![".repeat(depth),
+                format!("]({url})").repeat(depth)
+            )
+        };
+        assert_eq!(
+            localize_images(&nested("a.png"), 1, true).markdown,
+            "[x](<a.png>)"
+        );
+        let kept = nested("https://example.com/a.png");
+        assert_eq!(localize_images(&kept, 1, true).markdown, kept);
     }
 
     #[cfg(feature = "text")]
