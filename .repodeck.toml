@@ -1,0 +1,58 @@
+#:schema https://raw.githubusercontent.com/phil65/repodeck/main/schema/repodeck.schema.json
+schema_version = 1
+
+[[watch]]
+name = "docling.rs"
+type = "crate"
+package = "docling"
+pin_regex = { file = "Cargo.lock", pattern = 'name = "docling"\nversion = "([^"]+)"' }
+notes = "Update RELEASE and SUMS_SHA256 in docling_models.rs with it."
+code = ["crates/docler/src/backends/local/"]
+
+[[watch]]
+name = "Azure AI Document Intelligence"
+type = "manual"
+url = "https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/prebuilt/layout"
+pin_regex = { file = "crates/docler/src/backends/remote/azure.rs", pattern = 'DEFAULT_API_VERSION: &str = "([^"]+)"' }
+cadence = "90d"
+code = ["crates/docler/src/backends/remote/azure.rs"]
+
+[[watch]]
+name = "Datalab Marker API"
+type = "manual"
+url = "https://www.datalab.to/openapi.json"
+pin = "v1"
+cadence = "90d"
+code = ["crates/docler/src/backends/remote/datalab.rs"]
+
+[[watch]]
+name = "docling-serve"
+type = "manual"
+url = "https://github.com/docling-project/docling-serve/releases"
+pin = "v1"
+cadence = "90d"
+code = ["crates/docler/src/backends/remote/docling_serve.rs"]
+
+[[watch]]
+name = "LlamaParse"
+type = "manual"
+url = "https://developers.llamaindex.ai/llamaparse/parse/"
+pin = "v1"
+cadence = "90d"
+code = ["crates/docler/src/backends/remote/llamaparse.rs"]
+
+[[watch]]
+name = "Mistral OCR"
+type = "manual"
+url = "https://docs.mistral.ai/api/endpoint/ocr"
+pin = "v1"
+cadence = "90d"
+code = ["crates/docler/src/backends/remote/mistral.rs"]
+
+[[watch]]
+name = "Upstage Document Parse"
+type = "manual"
+url = "https://console.upstage.ai/api/document-digitization/document-parsing"
+pin = "v1"
+cadence = "90d"
+code = ["crates/docler/src/backends/remote/upstage.rs"]
