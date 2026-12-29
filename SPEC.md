@@ -56,15 +56,15 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 
 | Feature | Backend | Kind | Crate (verified 2026-12-02) |
 |---|---|---|---|
-| `unpdf` | `Unpdf` | local PDF | `unpdf 0.65` (MIT) — `default-features = false` (defaults pull `ai`/`refine`) |
+| `unpdf` | `Unpdf` | local PDF | `unpdf 0.67` (MIT) — `default-features = false` (defaults pull `ai`/`refine`) |
 | `pdf-oxide` | `PdfOxide`, `PdfLayout` | local PDF | `pdf_oxide 0.3.82` (MIT/Apache-2.0) — ~141 crates in its tree, the heaviest local backend |
 | `pdf-inspector` | `OcrClassifier` (not a converter) | per-page "needs OCR" classifier for `HybridPdf` and `docler-rs info` | `pdf-inspector 1.27` (MIT) — default features are empty; never enable `ocr` (pulls ort/pdfium) |
-| `undoc` | `Undoc` | local Office: docx/xlsx/pptx/doc/xls/ppt | `undoc 0.38` (MIT) — `default-features = false` + the format features |
+| `undoc` | `Undoc` | local Office: docx/xlsx/pptx/doc/xls/ppt | `undoc 0.39` (MIT) — `default-features = false` + the format features |
 | `html` | `Html` | local HTML / XHTML | `mkconvert 4.1` (MIT) with only `html` (`htmd`, `mdream`) + `encoding_rs 0.8` |
 | `text` | `Text` | local plain text / Markdown (passthrough) | `encoding_rs 0.8` |
 | `calamine` | `Calamine` | local spreadsheets: ods/xlsx/xlsm/xlsb/xls | `calamine 0.41` (MIT) — features `dates`, `picture`; +7 crates over the defaults (shares zip/XML with `undoc`) |
 | `csv` | `Csv` | local CSV / TSV | `csv 1` (MIT/Unlicense) + `encoding_rs` — +3 crates |
-| `docling` | `Docling` | local, with models: PDF, images, odt/rtf/epub/eml/msg. Not in `local` / `all` | `docling 2.117` (MIT) with only `pdf` — ONNX Runtime linked in, +65 MB; `docling-dynamic` (the Python wheels) loads it from `ORT_DYLIB_PATH`, +36 MB. Models: `docler-rs models download`, a fixed snapshot of docling.rs' release |
+| `docling` | `Docling` | local, with models: PDF, images, odt/rtf/epub/eml/msg. Not in `local` / `all` | `docling 2.127` (MIT) with only `pdf` — ONNX Runtime linked in, +65 MB; `docling-dynamic` (the Python wheels) loads it from `ORT_DYLIB_PATH`, +36 MB. Models: `docler-rs models download`, a fixed snapshot of docling.rs' release |
 | `datalab` | `DataLab` | remote | `reqwest` |
 | `upstage` | `Upstage` | remote | `reqwest` |
 | `docling-serve` | `DoclingServe` | remote (self-hosted `docling-serve` v1) | `reqwest` |
@@ -72,7 +72,7 @@ renumbering, validation), `pdf` (lopdf helpers), `markdown` (marker render/parse
 | `azure` | `AzureDocIntelligence` | remote | `reqwest` |
 | `llamaparse` | `LlamaParse` | remote | `reqwest` |
 | `hybrid` | `HybridPdf` | classifier + local text converter + remote OCR converter | — |
-| `render` | `render_pages` (not a converter) | PDF pages as images | `unpdf 0.65` with `raster`, `standard-fonts` — +21 crates |
+| `render` | `render_pages` (not a converter) | PDF pages as images | `unpdf 0.67` with `raster`, `standard-fonts` — +21 crates |
 | `config` | serde config + JSON schema | — | `serde`, `schemars` |
 | `local` / `remote` / `all` | bundles | — | — |
 
